@@ -1,0 +1,7 @@
+# Privacy protection: keep personal resume, phone, email, and salary details out of GitHub
+Profile.docx
+Profile_ATS.docx
+job_search_profile.md
+__pycache__/
+*.pyc
+.DS_Store
