@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vaikuntha OS — Koppula Pavan Kumar</title>
+  <title>SAP BTP Integration Suite — Job Tracker</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -149,21 +149,14 @@
   <div class="container">
     <header>
       <div>
-        <h1>Vaikuntha OS</h1>
-        <div class="sub">Koppula Pavan Kumar • Career &amp; Personal Hub • SAP BTP Priority: Hyderabad → Remote → Blr/Pune/Che → Mumbai (min &lt;5 yrs)</div>
+        <h1>SAP BTP Integration Suite — Job Tracker</h1>
+        <div class="sub">India Full-time &amp; Contract Tracker • Priority: Hyderabad → Remote → Blr/Pune/Che → Mumbai (3–4 yrs cap)</div>
       </div>
       <div class="actions">
-        <button class="primary" onclick="copyPitch()">Copy Recruiter Pitch</button>
         <label class="btn">Load job_tracker.csv <input type="file" accept=".csv" hidden onchange="loadCSV(event)" /></label>
         <button onclick="exportCSV()">Export Updated CSV</button>
       </div>
     </header>
-
-    <nav class="page-tabs">
-      <button id="tabJobsBtn" class="page-tab active" onclick="switchPage('jobs')">Job Tracker (<span id="tabJobCount">0</span>)</button>
-      <button id="tabPersonalBtn" class="page-tab" onclick="switchPage('personal')">Personal Hub (<span id="tabPersonalCount">0</span>)</button>
-      <button id="tabParkedBtn" class="page-tab" onclick="switchPage('parked')">Parked Tasks &amp; To-Do (<span id="tabParkedCount">0</span>)</button>
-    </nav>
 
     <div id="jobsPage">
 
@@ -218,40 +211,7 @@
       </table>
     </div>
     </div>
-
-    <div id="personalPage" class="hidden">
-      <div class="add-parked">
-        <input type="text" id="newPersonalTitle" placeholder="Personal item (habit, bill, health, family, learning)..." style="flex:2;min-width:220px" />
-        <select id="newPersonalCat">
-          <option value="Health & Habits">Health &amp; Habits</option>
-          <option value="Finance & Bills">Finance &amp; Bills</option>
-          <option value="Learning">Learning</option>
-          <option value="Family & Errands">Family &amp; Errands</option>
-        </select>
-        <input type="text" id="newPersonalNote" placeholder="Notes or target date..." style="flex:1;min-width:160px" />
-        <button class="primary" onclick="addPersonalItem()">+ Add Personal Item</button>
-      </div>
-      <div class="parked-grid" id="personalGrid"></div>
-    </div>
-
-    <div id="parkedPage" class="hidden">
-      <div class="add-parked">
-        <select id="newTaskBucket">
-          <option value="todo">To-Do</option>
-          <option value="parked">Parked</option>
-        </select>
-        <input type="text" id="newTaskTitle" placeholder="New To-Do or Parked topic title..." style="flex:2;min-width:220px" />
-        <input type="text" id="newTaskSteps" placeholder="Checklist items (comma-separated)..." style="flex:2;min-width:220px" />
-        <button class="primary" onclick="addParkedTask()">+ Add Item</button>
-      </div>
-      <h2 style="font-size:1.05rem;margin:8px 0 12px;color:var(--green)">To-Do (<span id="todoCount">0</span>)</h2>
-      <div class="parked-grid" id="todoGrid" style="margin-bottom:24px"></div>
-      <h2 style="font-size:1.05rem;margin:8px 0 12px;color:var(--amber)">Parked Tasks (<span id="parkedOnlyCount">0</span>)</h2>
-      <div class="parked-grid" id="parkedGrid"></div>
-    </div>
   </div>
-
-  <div class="toast" id="toast">Copied to clipboard!</div>
 
   <script>
     const INITIAL_JOBS = [
@@ -313,7 +273,7 @@
       return 3;
     }
 
-    const _savedJobs = JSON.parse(localStorage.getItem("pavan_sap_jobs_v6") || "null");
+    const _savedJobs = JSON.parse(localStorage.getItem("sap_btp_jobs_v6") || "null");
     let jobs = Array.isArray(_savedJobs)
       ? [
           ...INITIAL_JOBS.filter(j => !_savedJobs.some(s => s.Apply_Link === j.Apply_Link)),
@@ -323,7 +283,7 @@
     let viewMode = "grouped";
     const expandedCompanies = new Set();
 
-    function save() { localStorage.setItem("pavan_sap_jobs_v6", JSON.stringify(jobs)); }
+    function save() { localStorage.setItem("sap_btp_jobs_v6", JSON.stringify(jobs)); }
     function setViewMode(mode) {
       viewMode = mode;
       document.getElementById("groupBtn").classList.toggle("active-tab", mode === "grouped");
@@ -376,7 +336,6 @@
       `;
     }
     function render() {
-      document.getElementById("tabJobCount").textContent = jobs.length;
       document.getElementById("totalCount").textContent = jobs.length;
       document.getElementById("strongCount").textContent = jobs.filter(j => j.Match_Level === "Strong Match").length;
       document.getElementById("suitableCount").textContent = jobs.filter(j => j.Match_Level === "Suitable Match").length;
@@ -446,14 +405,6 @@
         }
       });
     }
-    function copyPitch() {
-      const pitch = "Hi, I noticed your SAP BTP Integration Suite / CPI opening. I have ~3 years of SAP integration experience across SAP BTP Integration Suite (CPI), PI/PO 7.5 to Cloud Foundry migration (Ingenia Polymers on S/4HANA RISE), S/4HANA Public Cloud B2B/PTP rollouts (Panasonic), and SuccessFactors OData/REST integrations (Kout Foods), plus SAP Joule Studio Developer certification. I've applied via the portal and would be glad to connect for a quick discussion.";
-      navigator.clipboard.writeText(pitch).then(() => {
-        const t = document.getElementById("toast");
-        t.style.display = "block";
-        setTimeout(() => t.style.display = "none", 2000);
-      });
-    }
     function parseCSVLine(line) {
       const out = []; let cur = ""; let inQ = false;
       for (let i = 0; i < line.length; i++) {
@@ -495,231 +446,6 @@
       a.download = "job_tracker.csv";
       a.click();
     }
-    const INITIAL_PARKED = [
-      {
-        id: "apply-shortlist",
-        bucket: "todo",
-        title: "Review & Apply to Top Strong Matches (Hyderabad / Remote)",
-        category: "Career To-Do",
-        status: "In Progress",
-        notes: "Use Profile_ATS.docx and the 1-click recruiter pitch from Job Tracker.",
-        steps: [
-          { text: "Apply to Net Connect (Hyderabad) & CCS Technologies (Remote)", done: false },
-          { text: "Apply to Deloitte Hyderabad / Bengaluru / Chennai / Mumbai roles", done: false },
-          { text: "Send LinkedIn recruiter outreach DMs after applying", done: false }
-        ]
-      },
-      {
-        id: "cloud-pipeline",
-        bucket: "parked",
-        title: "Cloud Pipeline Setup (GitHub Actions + Gemini + GitHub Pages)",
-        category: "Automation / Cloud",
-        status: "Parked",
-        notes: "Files ready in workspace (GITHUB_ACTIONS_SETUP.md, daily-job-search.yml, cloud_job_search.py). Keep .docx resumes & job_search_profile.md private.",
-        steps: [
-          { text: "Get free Gemini API key from Google AI Studio", done: false },
-          { text: "Create GitHub repository & upload workflow, script, tracker, and dashboard", done: false },
-          { text: "Add GEMINI_API_KEY under Settings -> Secrets and variables -> Actions", done: false },
-          { text: "Enable GitHub Pages (Source: GitHub Actions)", done: false },
-          { text: "Trigger first Run workflow test & open live dashboard URL", done: false }
-        ]
-      },
-      {
-        id: "global-phase2",
-        bucket: "parked",
-        title: "Phase 2: Outside India / Global SAP Roles",
-        category: "Career Search",
-        status: "Parked",
-        notes: "Resume after Phase 1 India full-time switch is completed.",
-        steps: [
-          { text: "Expand automated search & profile targets to Europe, Middle East, and remote global roles", done: false }
-        ]
-      },
-      {
-        id: "freelance-contracts",
-        bucket: "parked",
-        title: "Freelance / Part-Time SAP CPI Contracts",
-        category: "Career Search",
-        status: "Parked",
-        notes: "Parallel part-time support/consulting after full-time switch is finalized.",
-        steps: [
-          { text: "Set up Upwork and specialist SAP contract agency profiles (Eursap, K2, RED Global)", done: false }
-        ]
-      },
-      {
-        id: "cpi-mcp-project",
-        bucket: "parked",
-        title: "SAP CPI + MCP Innovation Mini-Project",
-        category: "Portfolio / Tech",
-        status: "Parked",
-        notes: "Connect Antigravity via MCP server to SAP Integration Suite OData (MessageProcessingLogs) APIs.",
-        steps: [
-          { text: "Design MCP server wrapper for SAP CPI MessageProcessingLogs & failed iFlow triage", done: false }
-        ]
-      }
-    ];
-
-    let parkedTasks = JSON.parse(localStorage.getItem("pavan_parked_tasks_v2") || "null") || INITIAL_PARKED;
-    function saveParked() { localStorage.setItem("pavan_parked_tasks_v2", JSON.stringify(parkedTasks)); }
-
-    let personalItems = JSON.parse(localStorage.getItem("pavan_personal_v1") || "null") || [
-      { id: "p1", title: "Daily Health & Focus Routine", category: "Health & Habits", status: "Active", note: "Keep track of sleep, workout, and evening screen break", done: false },
-      { id: "p2", title: "Monthly Bills & Finance Check", category: "Finance & Bills", status: "Active", note: "Add your recurring due dates or savings goals here", done: false }
-    ];
-    function savePersonal() { localStorage.setItem("pavan_personal_v1", JSON.stringify(personalItems)); }
-
-    function switchPage(page) {
-      document.getElementById("jobsPage").classList.toggle("hidden", page !== "jobs");
-      document.getElementById("personalPage").classList.toggle("hidden", page !== "personal");
-      document.getElementById("parkedPage").classList.toggle("hidden", page !== "parked");
-      document.getElementById("tabJobsBtn").classList.toggle("active", page === "jobs");
-      document.getElementById("tabPersonalBtn").classList.toggle("active", page === "personal");
-      document.getElementById("tabParkedBtn").classList.toggle("active", page === "parked");
-      if (page === "personal") renderPersonal();
-      if (page === "parked") renderParked();
-    }
-
-    function addPersonalItem() {
-      const titleEl = document.getElementById("newPersonalTitle");
-      const catEl = document.getElementById("newPersonalCat");
-      const noteEl = document.getElementById("newPersonalNote");
-      const title = titleEl.value.trim();
-      if (!title) return;
-      personalItems.unshift({ id: "p-" + Date.now(), title, category: catEl.value, status: "Active", note: noteEl.value.trim(), done: false });
-      titleEl.value = "";
-      noteEl.value = "";
-      savePersonal();
-      renderPersonal();
-    }
-
-    function togglePersonalDone(idx) {
-      personalItems[idx].done = !personalItems[idx].done;
-      savePersonal();
-      renderPersonal();
-    }
-
-    function renderPersonal() {
-      document.getElementById("tabPersonalCount").textContent = personalItems.length;
-      const grid = document.getElementById("personalGrid");
-      grid.innerHTML = "";
-      personalItems.forEach((item, idx) => {
-        const card = document.createElement("div");
-        card.className = "parked-card";
-        card.innerHTML = `
-          <div class="parked-card-head">
-            <div>
-              <h3 class="${item.done ? "todo-done" : ""}">${item.title}</h3>
-              <div class="parked-meta">${item.category}</div>
-            </div>
-            <label style="font-size:0.82rem;cursor:pointer">
-              <input type="checkbox" ${item.done ? "checked" : ""} onchange="togglePersonalDone(${idx})" /> Done
-            </label>
-          </div>
-          <div class="parked-meta">${item.note || ""}</div>
-        `;
-        grid.appendChild(card);
-      });
-    }
-
-    function toggleTodo(taskIdx, stepIdx) {
-      parkedTasks[taskIdx].steps[stepIdx].done = !parkedTasks[taskIdx].steps[stepIdx].done;
-      saveParked();
-      renderParked();
-    }
-
-    function updateTaskStatus(taskIdx, val) {
-      parkedTasks[taskIdx].status = val;
-      saveParked();
-      renderParked();
-    }
-
-    function updateTaskBucket(taskIdx, bucket) {
-      parkedTasks[taskIdx].bucket = bucket;
-      parkedTasks[taskIdx].status = bucket === "todo" ? "In Progress" : "Parked";
-      saveParked();
-      renderParked();
-    }
-
-    function addParkedTask() {
-      const bucketEl = document.getElementById("newTaskBucket");
-      const titleEl = document.getElementById("newTaskTitle");
-      const stepsEl = document.getElementById("newTaskSteps");
-      const title = titleEl.value.trim();
-      if (!title) return;
-      const bucket = bucketEl.value;
-      const steps = stepsEl.value.split(",").map(s => s.trim()).filter(Boolean).map(text => ({ text, done: false }));
-      parkedTasks.unshift({
-        id: "task-" + Date.now(),
-        bucket,
-        title,
-        category: bucket === "todo" ? "To-Do" : "Parked",
-        status: bucket === "todo" ? "In Progress" : "Parked",
-        notes: "Added from Vaikuntha OS",
-        steps: steps.length ? steps : [{ text: "Complete this item", done: false }]
-      });
-      titleEl.value = "";
-      stepsEl.value = "";
-      saveParked();
-      renderParked();
-    }
-
-    function buildTaskCard(t, tIdx) {
-      const card = document.createElement("div");
-      card.className = "parked-card";
-      const doneCount = t.steps.filter(s => s.done).length;
-      const bucket = t.bucket || "parked";
-      card.innerHTML = `
-        <div class="parked-card-head">
-          <div>
-            <h3>${t.title}</h3>
-            <div class="parked-meta">${t.category} • ${doneCount}/${t.steps.length} done</div>
-          </div>
-          <div style="display:flex;gap:6px">
-            <select onchange="updateTaskBucket(${tIdx}, this.value)">
-              <option value="todo" ${bucket === "todo" ? "selected" : ""}>To-Do</option>
-              <option value="parked" ${bucket === "parked" ? "selected" : ""}>Parked</option>
-            </select>
-            <select onchange="updateTaskStatus(${tIdx}, this.value)">
-              ${["In Progress", "Parked", "Done"].map(s => `<option ${t.status === s ? "selected" : ""}>${s}</option>`).join("")}
-            </select>
-          </div>
-        </div>
-        <div class="parked-meta">${t.notes || ""}</div>
-        <ul class="todo-list">
-          ${t.steps.map((st, sIdx) => `
-            <li>
-              <input type="checkbox" ${st.done ? "checked" : ""} onchange="toggleTodo(${tIdx}, ${sIdx})" />
-              <span class="${st.done ? "todo-done" : ""}">${st.text}</span>
-            </li>
-          `).join("")}
-        </ul>
-      `;
-      return card;
-    }
-
-    function renderParked() {
-      document.getElementById("tabParkedCount").textContent = parkedTasks.length;
-      const todoGrid = document.getElementById("todoGrid");
-      const parkedGrid = document.getElementById("parkedGrid");
-      todoGrid.innerHTML = "";
-      parkedGrid.innerHTML = "";
-      let todoN = 0, parkedN = 0;
-      parkedTasks.forEach((t, tIdx) => {
-        const card = buildTaskCard(t, tIdx);
-        if ((t.bucket || "parked") === "todo") {
-          todoGrid.appendChild(card);
-          todoN++;
-        } else {
-          parkedGrid.appendChild(card);
-          parkedN++;
-        }
-      });
-      document.getElementById("todoCount").textContent = todoN;
-      document.getElementById("parkedOnlyCount").textContent = parkedN;
-    }
-
-    document.getElementById("tabPersonalCount").textContent = personalItems.length;
-    document.getElementById("tabParkedCount").textContent = parkedTasks.length;
     render();
   </script>
 </body>
