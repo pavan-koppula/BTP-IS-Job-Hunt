@@ -1,0 +1,63 @@
+name: Daily SAP BTP Job Search
+
+on:
+  schedule:
+    # 9:00 AM IST (03:30 UTC) and 6:00 PM IST (12:30 UTC) daily
+    - cron: "30 3,12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "daily-job-search-pages"
+  cancel-in-progress: true
+
+jobs:
+  search-and-update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run cloud job search and Gemini classification
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+        run: python scripts/cloud_job_search.py
+
+      - name: Commit updated tracker, dashboard, and daily report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add job_tracker.csv job_dashboard.html index.html daily_reports/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update SAP BTP job tracker and dashboard"
+            git push
+          fi
+
+      - name: Prepare GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "."
+
+  deploy-pages:
+    needs: search-and-update
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy dashboard to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
