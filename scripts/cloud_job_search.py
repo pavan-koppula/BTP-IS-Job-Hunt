@@ -258,17 +258,83 @@ def infer_portal(url: str) -> str:
     return "Employer Portal"
 
 
+_RESOLVED_MODEL: str | None = None
+
+
+def sanitize_error(message: str) -> str:
+    """Strip any API key tokens or query secrets from logged diagnostic messages."""
+    cleaned = re.sub(r"([?&](?:key|api_key)=)[^&\s'\"]+", r"\1[REDACTED]", message, flags=re.I)
+    cleaned = re.sub(r"AIza[0-9A-Za-z\-_]{20,}", "[REDACTED]", cleaned)
+    return cleaned
+
+
+def resolve_gemini_model(api_key: str) -> str:
+    """Resolve an active generateContent-capable Gemini Flash model via v1beta/models."""
+    global _RESOLVED_MODEL
+    if _RESOLVED_MODEL:
+        return _RESOLVED_MODEL
+
+    env_model = os.getenv("GEMINI_MODEL", "").strip()
+    if env_model:
+        _RESOLVED_MODEL = env_model
+        return _RESOLVED_MODEL
+
+    fallback_candidates = [
+        "gemini-3.8-flash",
+        "gemini-3.5-flash",
+        "gemini-3-flash-preview",
+        "gemini-2.5-flash",
+    ]
+    try:
+        resp = requests.get(
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            headers={"x-goog-api-key": api_key},
+            timeout=REQUEST_TIMEOUT,
+        )
+        resp.raise_for_status()
+        models = resp.json().get("models", [])
+        usable = []
+        any_gen = []
+        for m in models:
+            name = (m.get("name") or "").removeprefix("models/")
+            methods = m.get("supportedGenerationMethods") or []
+            lower = name.lower()
+            if (
+                "generateContent" in methods
+                and not any(skip in lower for skip in ("image", "tts", "audio", "live", "embedding", "robotics", "computer-use", "aqa"))
+            ):
+                any_gen.append(name)
+                if "flash" in lower:
+                    usable.append(name)
+        pool = usable or any_gen
+        if pool:
+            # Prefer stable, non-lite, highest numeric version
+            def score(n: str) -> tuple[int, int, list[int], str]:
+                ln = n.lower()
+                is_stable = 1 if ("preview" not in ln and "exp" not in ln) else 0
+                is_full = 1 if "lite" not in ln else 0
+                nums = [int(x) for x in re.findall(r"\d+", ln)]
+                return (is_stable, is_full, nums, n)
+
+            pool.sort(key=score, reverse=True)
+            _RESOLVED_MODEL = pool[0]
+            return _RESOLVED_MODEL
+    except requests.RequestException:
+        pass
+
+    _RESOLVED_MODEL = fallback_candidates[0]
+    return _RESOLVED_MODEL
+
+
 def classify_with_gemini(candidate: dict[str, str], notes: list[str]) -> dict[str, Any] | None:
     """Use Gemini API to evaluate relevance, extract 9-column fields, and enforce exp cap."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY environment variable is required.")
 
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
-    endpoint = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}"
-        f":generateContent?key={api_key}"
-    )
+    model = resolve_gemini_model(api_key)
+    endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    req_headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
 
     prompt = f"""Evaluate this job posting for an SAP BTP Integration Suite / SAP CPI consultant with ~3 years of experience in India.
 
@@ -311,13 +377,16 @@ Candidate input:
     }
 
     try:
-        resp = requests.post(endpoint, json=payload, timeout=REQUEST_TIMEOUT)
+        resp = requests.post(endpoint, headers=req_headers, json=payload, timeout=REQUEST_TIMEOUT)
         resp.raise_for_status()
         data = resp.json()
         raw = data["candidates"][0]["content"]["parts"][0]["text"]
         parsed = json.loads(raw)
     except (requests.RequestException, KeyError, IndexError, json.JSONDecodeError) as exc:
-        notes.append(f"Gemini classification skipped for {candidate.get('role_title')}: {exc}")
+        err_detail = sanitize_error(str(exc))
+        if isinstance(exc, requests.HTTPError) and exc.response is not None:
+            err_detail = f"HTTP {exc.response.status_code} ({model})"
+        notes.append(f"Gemini classification skipped for {candidate.get('role_title')}: {err_detail}")
         return None
 
     min_years = parsed.get("min_years")
@@ -361,7 +430,7 @@ def update_dashboard_html(rows: list[dict[str, str]]) -> None:
     html = DASHBOARD_PATH.read_text(encoding="utf-8")
     serialized = json.dumps(dashboard_rows, indent=6, ensure_ascii=False)
     updated_html, count = re.subn(
-        r"const INITIAL_JOBS = \[[\s\S]*?\];",
+        r"const INITIAL_JOBS = \[[\s\S]*?\n\s*\];",
         f"const INITIAL_JOBS = {serialized};",
         html,
         count=1,
