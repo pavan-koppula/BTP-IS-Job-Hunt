@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vaikuntha OS — Koppula Pavan Kumar</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #273449;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+      line-height: 1.5;
+    }
+    .container { max-width: 1360px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 16px; margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    button, label.btn {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 500;
+    }
+    button:hover, label.btn:hover { border-color: var(--accent); color: var(--accent); }
+    button.primary { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+    button.primary:hover { opacity: 0.9; color: #0f172a; }
+    button.active-tab { border-color: var(--accent); color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    .stat {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
+    }
+    .stat .val { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+    .stat .lbl { font-size: 0.8rem; color: var(--muted); }
+    details.targets {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 16px; margin-bottom: 16px;
+    }
+    details.targets summary { cursor: pointer; font-weight: 600; font-size: 0.92rem; color: var(--accent); }
+    .target-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px; margin-top: 12px; font-size: 0.85rem; color: #cbd5e1;
+    }
+    .target-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+    }
+    .target-card strong { color: var(--text); display: block; margin-bottom: 4px; }
+    .filters {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; align-items: center;
+      background: var(--panel); padding: 14px; border-radius: 10px; border: 1px solid var(--border);
+    }
+    input, select {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 8px; font-size: 0.85rem;
+    }
+    input[type="text"] { flex: 1; min-width: 220px; }
+    .table-wrap {
+      max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th {
+      position: sticky; top: 0; z-index: 3; background: var(--panel-2);
+      color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;
+    }
+    td:first-child {
+      position: sticky; left: 0; z-index: 2; background: var(--panel);
+      min-width: 240px; border-right: 1px solid var(--border); box-shadow: 2px 0 6px rgba(0,0,0,0.25);
+    }
+    th:first-child {
+      left: 0; z-index: 4; min-width: 240px; border-right: 1px solid var(--border); box-shadow: 2px 0 6px rgba(0,0,0,0.25);
+    }
+    tr.company-row td { cursor: pointer; background: #223047; }
+    tr.company-row:hover td { background: #263854; }
+    tr.nested-row td { background: #131c31; }
+    tr.nested-row td:first-child { background: #131c31; padding-left: 24px; }
+    tr.flat-row:hover td { background: #223047; }
+    .count-pill {
+      display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.75rem;
+      font-weight: 600; background: rgba(56, 189, 248, 0.16); color: var(--accent); margin-left: 8px;
+    }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap;
+    }
+    .fit-strong { background: rgba(34, 197, 94, 0.18); color: var(--green); }
+    .fit-suitable { background: rgba(56, 189, 248, 0.18); color: var(--accent); }
+    .fit-stretch { background: rgba(245, 158, 11, 0.18); color: var(--amber); }
+    a.apply-link {
+      display: inline-block; padding: 5px 10px; background: var(--accent); color: #0f172a;
+      border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 0.8rem; white-space: nowrap;
+    }
+    a.apply-link:hover { opacity: 0.9; }
+    .chevron { display: inline-block; width: 18px; color: var(--accent); font-weight: 700; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: var(--green); color: #052e16;
+      padding: 10px 16px; border-radius: 8px; font-weight: 600; display: none;
+    }
+    .page-tabs {
+      display: flex; gap: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 12px;
+    }
+    .page-tab {
+      padding: 9px 18px; border-radius: 8px; font-weight: 600; font-size: 0.92rem;
+      background: var(--panel); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+    }
+    .page-tab.active {
+      background: var(--accent); color: #0f172a; border-color: var(--accent);
+    }
+    .parked-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px;
+    }
+    .parked-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .parked-card-head {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px;
+    }
+    .parked-card h3 { margin: 0; font-size: 1rem; color: var(--text); }
+    .parked-meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 10px; }
+    .todo-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+    .todo-list li { display: flex; align-items: flex-start; gap: 8px; font-size: 0.86rem; color: #cbd5e1; }
+    .todo-list input[type="checkbox"] { margin-top: 3px; accent-color: var(--accent); cursor: pointer; }
+    .todo-done { text-decoration: line-through; color: var(--muted); }
+    .add-parked {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;
+      background: var(--panel); padding: 14px; border-radius: 10px; border: 1px solid var(--border);
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Vaikuntha OS</h1>
+        <div class="sub">Koppula Pavan Kumar • Career &amp; Personal Hub • SAP BTP Priority: Hyderabad → Remote → Blr/Pune/Che → Mumbai (min &lt;5 yrs)</div>
+      </div>
+      <div class="actions">
+        <button class="primary" onclick="copyPitch()">Copy Recruiter Pitch</button>
+        <label class="btn">Load job_tracker.csv <input type="file" accept=".csv" hidden onchange="loadCSV(event)" /></label>
+        <button onclick="exportCSV()">Export Updated CSV</button>
+      </div>
+    </header>
+
+    <nav class="page-tabs">
+      <button id="tabJobsBtn" class="page-tab active" onclick="switchPage('jobs')">Job Tracker (<span id="tabJobCount">0</span>)</button>
+      <button id="tabPersonalBtn" class="page-tab" onclick="switchPage('personal')">Personal Hub (<span id="tabPersonalCount">0</span>)</button>
+      <button id="tabParkedBtn" class="page-tab" onclick="switchPage('parked')">Parked Tasks &amp; To-Do (<span id="tabParkedCount">0</span>)</button>
+    </nav>
+
+    <div id="jobsPage">
+
+    <div class="stats">
+      <div class="stat"><div class="val" id="totalCount">0</div><div class="lbl">Total Vacancies</div></div>
+      <div class="stat"><div class="val" id="strongCount">0</div><div class="lbl">Strong Matches</div></div>
+      <div class="stat"><div class="val" id="suitableCount">0</div><div class="lbl">Suitable Matches</div></div>
+      <div class="stat"><div class="val" id="stretchCount">0</div><div class="lbl">Stretch Matches (4+ yrs)</div></div>
+      <div class="stat"><div class="val" id="appliedCount">0</div><div class="lbl">Applied</div></div>
+    </div>
+
+    <details class="targets">
+      <summary>Expanded Target Companies, Agencies &amp; Search Strategy (3–4 Yrs Cap · Full-time &amp; Contract)</summary>
+      <div class="target-grid">
+        <div class="target-card">
+          <strong>1. Top MNCs &amp; IT Consulting (24)</strong>
+          SAP Labs, Accenture, Deloitte, IBM, Capgemini, Cognizant, TCS, Infosys, Wipro, HCLTech, Tech Mahindra, LTIMindtree, EY, PwC, KPMG, NTT DATA, CGI, DXC Technology, Atos, Fujitsu, Kyndryl, EPAM, Sopra Steria, Eviden
+        </div>
+        <div class="target-card">
+          <strong>2. Mid-sized &amp; Specialized SAP Partners (42+)</strong>
+          YASH, Birlasoft, Mphasis, Zensar, Hexaware, UST, Natuvion, Syntax, Lemongrass, Westernacher, cbs, SNP Group, delaware, SEIDOR, Vistex, Avvale, All for One, valantic, Rizing, invenioLSI, Nagarro, KaarTech, VASS, Searce, Bristlecone, smartShift, Tietoevry, msg global, NTT DATA Business Solutions, Reply, INT4, Figaf, Advantco, Rojo, Integration Alpha, ArchLynk, AGILITA, Acorel, TJC Group, EPI-USE, proaxia, Excellis
+        </div>
+        <div class="target-card">
+          <strong>3. SAP Integration Suite Customer Targets (13)</strong>
+          Toyota, Mondelēz International, Samsung C&amp;T, CONA Services, thyssenkrupp, Endress+Hauser, Komax, AmSty, Elkjøp, Ottobock, Invacare, NextDecade, Sansibar (revalidate via SAP customer stories)
+        </div>
+        <div class="target-card">
+          <strong>4. Product Companies, GCCs &amp; Indian Enterprises</strong>
+          Bosch, Siemens, ABB, Schneider Electric, Honeywell, Philips, Caterpillar · Shell, BP, ExxonMobil · Nestlé, Unilever, PepsiCo, Coca-Cola, P&amp;G, Mars · Mercedes-Benz, BMW, VW, Volvo, Continental, ZF · Bayer, Novartis, Roche, AstraZeneca, Sanofi, GSK · Airbus, Boeing · Walmart, IKEA, Adidas · Reliance, Tata Steel, Asian Paints, Mahindra, Hindalco, JSW
+        </div>
+        <div class="target-card">
+          <strong>5. SAP Recruitment &amp; Contract Agencies (15)</strong>
+          Ubique Systems, RED Global, MRP-Global, Eursap, Whitehall Resources, Next Ventures, Masentó, Pixie Services, Pertemps ERP, Global Enterprise Partners, TEKsystems, Michael Page, Hays, Randstad, Adecco
+        </div>
+        <div class="target-card">
+          <strong>6. Keywords, ATS &amp; Portals Strategy</strong>
+          Keywords: BTP Integration Suite, CPI, Neo→CF &amp; PI/PO→CPI Migration, API Mgmt, B2B/EDI/TPM, Event Mesh · ATS: Workday, Greenhouse, Lever, SuccessFactors, SmartRecruiters · Boards: Naukri, LinkedIn, Indeed, Glassdoor, Foundit, Instahyre, Hirist, Cutshort
+        </div>
+      </div>
+    </details>
+
+    <div class="filters">
+      <input type="text" id="searchBox" placeholder="Search company, role, location, skills, or notes..." oninput="render()" />
+      <button id="groupBtn" class="active-tab" onclick="setViewMode('grouped')">Group by Company</button>
+      <button id="flatBtn" onclick="setViewMode('flat')">Flat 9-Column View</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead id="tableHead"></thead>
+        <tbody id="jobBody"></tbody>
+      </table>
+    </div>
+    </div>
+
+    <div id="personalPage" class="hidden">
+      <div class="add-parked">
+        <input type="text" id="newPersonalTitle" placeholder="Personal item (habit, bill, health, family, learning)..." style="flex:2;min-width:220px" />
+        <select id="newPersonalCat">
+          <option value="Health & Habits">Health &amp; Habits</option>
+          <option value="Finance & Bills">Finance &amp; Bills</option>
+          <option value="Learning">Learning</option>
+          <option value="Family & Errands">Family &amp; Errands</option>
+        </select>
+        <input type="text" id="newPersonalNote" placeholder="Notes or target date..." style="flex:1;min-width:160px" />
+        <button class="primary" onclick="addPersonalItem()">+ Add Personal Item</button>
+      </div>
+      <div class="parked-grid" id="personalGrid"></div>
+    </div>
+
+    <div id="parkedPage" class="hidden">
+      <div class="add-parked">
+        <select id="newTaskBucket">
+          <option value="todo">To-Do</option>
+          <option value="parked">Parked</option>
+        </select>
+        <input type="text" id="newTaskTitle" placeholder="New To-Do or Parked topic title..." style="flex:2;min-width:220px" />
+        <input type="text" id="newTaskSteps" placeholder="Checklist items (comma-separated)..." style="flex:2;min-width:220px" />
+        <button class="primary" onclick="addParkedTask()">+ Add Item</button>
+      </div>
+      <h2 style="font-size:1.05rem;margin:8px 0 12px;color:var(--green)">To-Do (<span id="todoCount">0</span>)</h2>
+      <div class="parked-grid" id="todoGrid" style="margin-bottom:24px"></div>
+      <h2 style="font-size:1.05rem;margin:8px 0 12px;color:var(--amber)">Parked Tasks (<span id="parkedOnlyCount">0</span>)</h2>
+      <div class="parked-grid" id="parkedGrid"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Copied to clipboard!</div>
+
+  <script>
+    const INITIAL_JOBS = [
+      { Date_Found: "2026-12-16", Company: "Accenture", Role_Title: "Business Process Architect", Location: "Hyderabad", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "2-5 years (Min 3 yrs)", Key_Skills: "SAP BTP Integration Suite, AI-native integration engineering", Posted_Date: "1 day ago (2026-12-15)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-business-process-architect-accenture-solutions-pvt-ltd-hyderabad-2-to-5-years-151226923645", Status: "Shortlisted", Notes: "Open (1 opening <10 applicants); Hyderabad + SAP BTP Integration Suite" },
+      { Date_Found: "2026-12-16", Company: "Accenture", Role_Title: "Custom Software Engineer", Location: "Hyderabad", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-8 years (Min 3 yrs)", Key_Skills: "SAP BTP Integration Suite, Java", Posted_Date: "1 day ago (2026-12-15)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-custom-software-engineer-accenture-solutions-pvt-ltd-hyderabad-3-to-8-years-151226933031", Status: "Shortlisted", Notes: "Open (1 opening <10 applicants); Hyderabad + SAP BTP Integration Suite" },
+      { Date_Found: "2026-12-16", Company: "Net Connect", Role_Title: "Package Consultant-SAP Cloud Integration", Location: "Hyderabad, Pune, Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-6 years", Key_Skills: "SAP Cloud Platform Integration (CPI), SAP PO/PI, A2A/B2B, IDoc, RFC, SOAP/REST, SFTP", Posted_Date: "2 days ago (2026-12-14)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-package-consultant-sap-cloud-integration-net-connect-hyderabad-pune-bengaluru-3-to-6-years-141226008638", Status: "Shortlisted", Notes: "Open; Hyderabad/Pune/Bengaluru CPI & PO/PI" },
+      { Date_Found: "2026-12-16", Company: "Net Connect", Role_Title: "Package Consultant-SAP Cloud Integration", Location: "Kolkata, Hyderabad", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-6 years", Key_Skills: "SAP Cloud Integration (CPI), SAP PO/PI, iFlows, A2A/B2B, XML, XSLT, SOAP, JDBC", Posted_Date: "2 days ago (2026-12-14)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-package-consultant-sap-cloud-integration-net-connect-kolkata-hyderabad-3-to-6-years-141226008658", Status: "Shortlisted", Notes: "Open; includes Hyderabad CPI & PO/PI" },
+      { Date_Found: "2026-12-16", Company: "Net Connect", Role_Title: "Package Integration Consultant", Location: "Hyderabad", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-6 years", Key_Skills: "SAP Integration Suite (CPI), API, OData, SOAP, REST, SFTP, RFC, IDoc, Groovy, XSLT", Posted_Date: "1 week ago (2026-12-08)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-package-integration-consultant-net-connect-hyderabad-3-to-6-years-081226025742", Status: "Shortlisted", Notes: "Open; Hyderabad Integration Suite (CPI)" },
+      { Date_Found: "2026-12-16", Company: "Net Connect", Role_Title: "SAP CPI Specialist", Location: "Hyderabad", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-6 years (2+ yrs CPI)", Key_Skills: "SAP CPI / Integration Suite, iFlows, XML, JSON, IDoc, OData, APIs, S/4HANA, Ariba, Concur", Posted_Date: "1 week ago (2026-12-07)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-cpi-specialist-net-connect-hyderabad-3-to-6-years-071226028224", Status: "Shortlisted", Notes: "Open; Hyderabad CPI / Integration Suite" },
+      { Date_Found: "2026-12-16", Company: "Deloitte", Role_Title: "T&T- HC- HRT- SF CPI- Consultant- Bangalore", Location: "Bengaluru (PAN India)", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "2-5 years", Key_Skills: "SAP SuccessFactors CPI, Dell Boomi, BIB Replication, API Management, XML/JSON, S/4HANA HCM", Posted_Date: "2026-12-09", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Deloitte Careers", Apply_Link: "https://southasiacareers.deloitte.com/job/Bengaluru-T%26T-HC-HRT-SF-CPI-Consultant-Bangalore/62238444/", Status: "Shortlisted", Notes: "Direct Deloitte portal; 2-5 yrs SF CPI" },
+      { Date_Found: "2026-12-16", Company: "Deloitte", Role_Title: "T&T - ET&P - Analyst - SAP CPI - Pan India", Location: "Pan India (Ahmedabad)", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "~2 years", Key_Skills: "SAP Cloud Integration (CPI), iFlows, XML, JSON, XPath, Graphical Mapping, Groovy, HTTP/SOAP/OData/SFTP/IDoc", Posted_Date: "2026-11-26", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Deloitte Careers", Apply_Link: "https://southasiacareers.deloitte.com/job/Ahmedabad-T%26T-ET%26P-Analyst-SAP-CPI-Pan-India/61857544/", Status: "Shortlisted", Notes: "Direct Deloitte portal; Pan India ~2 yrs" },
+      { Date_Found: "2026-12-16", Company: "Accenture", Role_Title: "AI Native Software Engineer", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "2-5 years (Min 3 yrs)", Key_Skills: "SAP BTP Integration Suite, iFlows, Message Mapping, Groovy, API Management, Event-driven integration", Posted_Date: "1 week ago (2026-12-09)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-ai-native-software-engineer-accenture-solutions-pvt-ltd-bengaluru-2-to-5-years-091226919313", Status: "Shortlisted", Notes: "Open (1 opening 20 applicants); exact 2-5 yrs BTP Integration Suite" },
+      { Date_Found: "2026-12-16", Company: "Accenture", Role_Title: "Custom Software Engineer", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-8 years", Key_Skills: "SAP BTP Integration Suite", Posted_Date: "1 week ago (2026-12-09)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-custom-software-engineer-accenture-solutions-pvt-ltd-bengaluru-3-to-8-years-091226920999", Status: "Shortlisted", Notes: "Open (1 opening 27 applicants); Bengaluru SAP BTP Integration Suite" },
+      { Date_Found: "2026-12-16", Company: "Net Connect", Role_Title: "SAP Cloud Integration Specialist", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-5 years", Key_Skills: "SAP Integration Suite, SAP BTP integration, SOAP, API Management, REST, XML Transformation", Posted_Date: "1 week ago (2026-12-07)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-cloud-integration-specialist-net-connect-bengaluru-3-to-5-years-071226028295", Status: "Shortlisted", Notes: "Open; exact 3-5 yrs Bengaluru Integration Suite" },
+      { Date_Found: "2026-12-16", Company: "Net Connect", Role_Title: "SAP Cloud Integration Consultant", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-6 years", Key_Skills: "SAP PO, SAP CPI / Integration Suite, Graphical Mapping, UDF, Groovy, SOAP, REST, SFTP, IDoc, OData, JMS", Posted_Date: "1 week ago (2026-12-08)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-cloud-integration-consultant-net-connect-bengaluru-3-to-6-years-081226025654", Status: "Shortlisted", Notes: "Open; Bengaluru PO + CPI/IS" },
+      { Date_Found: "2026-12-16", Company: "Net Connect", Role_Title: "Package Consultant-SAP BTP", Location: "Kolkata, Coimbatore, Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-6 years", Key_Skills: "SAP BTP, Integration Suite, CAP, SAP Build, Cloud Foundry, Kyma", Posted_Date: "2 days ago (2026-12-14)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-package-consultant-sap-btp-net-connect-kolkata-coimbatore-bengaluru-3-to-6-years-141226010687", Status: "Shortlisted", Notes: "Open; fresh 2 days ago SAP BTP Integration Suite" },
+      { Date_Found: "2026-12-16", Company: "Infosys", Role_Title: "SAP CPI Consultant", Location: "Pune", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "2-7 years", Key_Skills: "SAP CPI, API Management, Cloud Integration", Posted_Date: "1 week ago (2026-12-08)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-cpi-consultant-infosys-limited-pune-2-to-7-years-081226906585", Status: "Shortlisted", Notes: "Open; Pune 2-7 yrs SAP CPI" },
+      { Date_Found: "2026-12-16", Company: "Nordia Infotech", Role_Title: "SAP PI PO & CPI Consultant", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "1-6 years", Key_Skills: "SAP PI/PO, SAP CPI", Posted_Date: "1 week ago (2026-12-08)", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-pi-po-cpi-consultant-nordia-infotech-pvt-ltd-bengaluru-1-to-6-years-081226500729", Status: "Shortlisted", Notes: "Open; Bengaluru 1-6 yrs PI/PO & CPI" },
+      { Date_Found: "2026-12-16", Company: "Deloitte", Role_Title: "Consultant | SAP CPI | Mumbai | SAP | DSA Emerging", Location: "Mumbai", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-5 years", Key_Skills: "SAP Integration Suite (CPI), API Management, Event Mesh, REST, SOAP, OData, IDoc, RFC, SFTP, JDBC, SuccessFactors", Posted_Date: "2026-11-26", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Deloitte Careers", Apply_Link: "https://southasiacareers.deloitte.com/job/Mumbai-Consultant-SAP-CPI-Mumbai-SAP-DSA-Emerging/61851344/", Status: "Shortlisted", Notes: "Direct Deloitte portal; 3-5 yrs Mumbai (low priority)" },
+      { Date_Found: "2026-12-16", Company: "Net Connect", Role_Title: "Senior SAP Integration Consultant", Location: "Hyderabad", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-6 years", Key_Skills: "SAP CPI, SAP Integration Suite, iFlows, XML, JSON, IDoc, OData, APIs, S/4HANA, Ariba, Concur", Posted_Date: "1 week ago (2026-12-07)", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-senior-sap-integration-consultant-net-connect-hyderabad-3-to-6-years-071226019771", Status: "Shortlisted", Notes: "Open; Senior title but 3-6 yrs range in Hyderabad" },
+      { Date_Found: "2026-12-16", Company: "Accenture", Role_Title: "Business Analyst", Location: "Hyderabad", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-8 years (Min 3 yrs)", Key_Skills: "SAP CPI for Data Services", Posted_Date: "5 days ago (2026-12-11)", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-business-analyst-accenture-solutions-pvt-ltd-hyderabad-3-to-8-years-111226920715", Status: "Shortlisted", Notes: "Open; Hyderabad SAP CPI for Data Services" },
+      { Date_Found: "2026-12-16", Company: "Infosys", Role_Title: "SAP CPI Consultant- 2026", Location: "Hybrid India", Work_Mode: "Hybrid", Employment_Type: "Not specified.", Required_Experience: "2-7 years", Key_Skills: "SAP Cloud Platform Integration (CPI), API Management, IDoc, OData, REST, SOAP, RFC", Posted_Date: "5 days ago (2026-12-11)", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-cpi-consultant-2026-infosys-india-2-to-7-years-111226026064", Status: "Shortlisted", Notes: "Open (100 openings); listing notes exclusive for women candidates" },
+      { Date_Found: "2026-12-16", Company: "Deloitte", Role_Title: "T&T - ET&P - Senior Consultant - SAP CPI - Pan India", Location: "Pan India (Ahmedabad)", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-5 years", Key_Skills: "SAP BTP CPI / Integration Suite, iFlows, Mapping, XSLT, Groovy, REST/SOAP/OData/IDoc/RFC/SFTP/AS2, API Management", Posted_Date: "2026-11-26", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Deloitte Careers", Apply_Link: "https://southasiacareers.deloitte.com/job/Ahmedabad-T%26T-ET%26P-Senior-Consultant-SAP-CPI-Pan-India/61858144/", Status: "Shortlisted", Notes: "Direct Deloitte portal; Senior Consultant title 3-5 yrs Pan India" },
+      { Date_Found: "2026-12-16", Company: "EY", Role_Title: "Sr Consultant - Tech Consulting - National - CNS - TC - SAP", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "1-6 years", Key_Skills: "SAP Ariba CA & CIG, SAP CPI, SAP MM, AMS", Posted_Date: "Today (2026-12-16)", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sr-consultant-tech-consulting-national-cns-tc-sap-ernst-young-bengaluru-1-to-6-years-161226502581", Status: "Shortlisted", Notes: "Open (posted today <10 applicants); Ariba CIG + SAP CPI" },
+      { Date_Found: "2026-12-16", Company: "Deloitte", Role_Title: "Senior Consultant | SAP CPI | Bengaluru | SAP | DSA Consumer & TMT", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "Not specified (check seniority)", Key_Skills: "SAP CPI, iFlow Development, ABAP/FILE/API/IDoc/SOAP adapters, Groovy, XSLT, Mapping, Data Stores", Posted_Date: "2026-12-15", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Deloitte Careers", Apply_Link: "https://southasiacareers.deloitte.com/job/Bengaluru-Senior-Consultant-SAP-CPI-Bengaluru-SAP-DSA-Consumer-%26-TMT/62366444/", Status: "Shortlisted", Notes: "Direct Deloitte portal; posted yesterday exp unspecified" },
+      { Date_Found: "2026-12-16", Company: "SAP", Role_Title: "Java Platform Engineering Specialist (Integration Cell) - SAP Integration Suite", Location: "Bengaluru", Work_Mode: "Hybrid", Employment_Type: "Full-time", Required_Experience: "3-6 years", Key_Skills: "SAP Integration Suite, Integration Cell, API Management, Java, Spring Boot, Docker, Kubernetes", Posted_Date: "2 days ago (2026-12-14)", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "SAP Careers", Apply_Link: "https://jobs.sap.com/en/jobs/744000166948624/java-platform-engineering-specialist-integration-cell-sap-integration-suite/", Status: "Shortlisted", Notes: "Direct SAP Careers; Integration Suite product engineering (Java/K8s)" },
+      { Date_Found: "2026-12-16", Company: "Accenture", Role_Title: "Business Analyst", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-8 years (Min 3 yrs)", Key_Skills: "SAP CPI for Data Services", Posted_Date: "5 days ago (2026-12-11)", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-business-analyst-accenture-solutions-pvt-ltd-bengaluru-3-to-8-years-111226920943", Status: "Shortlisted", Notes: "Open; Bengaluru SAP CPI for Data Services" },
+      { Date_Found: "2026-12-16", Company: "Net Connect", Role_Title: "Senior SAP BTP Integration Consultant", Location: "Pune, Gurugram, Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-6 years", Key_Skills: "SAP Integration Suite (CPI), SAP BTP, PI/PO to BTP Migration, API strategy", Posted_Date: "1 week ago (2026-12-08)", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-senior-sap-btp-integration-consultant-net-connect-pune-gurugram-bengaluru-3-to-6-years-081226003392", Status: "Shortlisted", Notes: "Open; Senior title 3-6 yrs PI/PO to BTP migration" },
+      { Date_Found: "2026-12-16", Company: "Net Connect", Role_Title: "Senior SAP Cloud Integration Consultant", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-6 years", Key_Skills: "SAP PO 7.5, SAP PI/PO/CPI, Graphical Mapping, UDF, XSLT, APIs, JDBC, IDoc, SOAP, SFTP, JMS", Posted_Date: "1 week ago (2026-12-08)", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-senior-sap-cloud-integration-consultant-net-connect-bengaluru-3-to-6-years-081226010643", Status: "Shortlisted", Notes: "Open; Senior title 3-6 yrs" },
+      { Date_Found: "2026-12-16", Company: "Net Connect", Role_Title: "Senior SAP Integration Consultant", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "3-6 years", Key_Skills: "SAP PI/PO, SAP CPI, Graphical Mapping, UDF, XSLT, REST/SOAP, JDBC, IDoc, SFTP, JMS", Posted_Date: "1 week ago (2026-12-08)", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-senior-sap-integration-consultant-net-connect-bengaluru-3-to-6-years-081226025737", Status: "Shortlisted", Notes: "Open; Senior title 3-6 yrs" },
+      { Date_Found: "2026-12-16", Company: "Fynd", Role_Title: "SAP Engineer (Technical) Senior Consultant", Location: "Mumbai", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "3-5 years", Key_Skills: "SAP Integration Suite, SAP ABAP, RAP, CDS, ECC & S/4HANA integration", Posted_Date: "5 days ago (2026-12-11)", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-engineer-technical-senior-consultant-fynd-shopsense-retail-technologies-ltd-mumbai-3-to-5-years-111226501104", Status: "Shortlisted", Notes: "Open; Mumbai ABAP + Integration Suite" },
+      { Date_Found: "2026-12-16", Company: "Deloitte", Role_Title: "Senior Consultant | SAP BTP | Mumbai | SAP | DSA SAP Accounts", Location: "Mumbai", Work_Mode: "Not specified.", Employment_Type: "Not specified.", Required_Experience: "Not specified (check seniority)", Key_Skills: "SAP Integration Suite, SAP Cloud Integration (CPI), API Management, SAP BTP, CAP, Node.js/Java, S/4HANA", Posted_Date: "2026-12-03", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Deloitte Careers", Apply_Link: "https://southasiacareers.deloitte.com/job/Mumbai-Senior-Consultant-SAP-BTP-Mumbai-SAP-DSA-SAP-Accounts/62075844/", Status: "Shortlisted", Notes: "Direct Deloitte portal; Mumbai exp unspecified" },
+      { Date_Found: "2026-12-15", Company: "Net Connect", Role_Title: "SAP Cloud Integration Consultant", Location: "Hyderabad", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "3-5 years", Key_Skills: "SAP Cloud Integration (CPI)", Posted_Date: "6 days ago", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-cloud-integration-consultant-net-connect-hyderabad-3-to-5-years-091226010611", Status: "Shortlisted", Notes: "Primary city Hyderabad" },
+      { Date_Found: "2026-12-15", Company: "CCS Technologies", Role_Title: "Associate Consultant, SAP CPI", Location: "India (Remote)", Work_Mode: "Remote / WFH", Employment_Type: "Full-time", Required_Experience: "2-5 years", Key_Skills: "SAP CPI", Posted_Date: "Not specified.", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Indeed India", Apply_Link: "https://in.indeed.com/viewjob?jk=faa49344022b3782", Status: "Shortlisted", Notes: "Exact CPI + Remote India + 2-5 yrs" },
+      { Date_Found: "2026-12-15", Company: "Infosys", Role_Title: "SAP CPI Consultant", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "3-5 years", Key_Skills: "SAP CPI", Posted_Date: "1 week ago", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-cpi-consultant-infosys-limited-bengaluru-3-to-5-years-081226906953", Status: "Shortlisted", Notes: "Tier-1 MNC" },
+      { Date_Found: "2026-12-15", Company: "Bramasol", Role_Title: "SAP BTP Integration Suite Consultant", Location: "India", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "3-5 years", Key_Skills: "SAP BTP Integration Suite", Posted_Date: "Not specified.", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Indeed India", Apply_Link: "https://in.indeed.com/viewjob?jk=a7cd46e6f6c79326", Status: "Shortlisted", Notes: "SAP partner" },
+      { Date_Found: "2026-12-15", Company: "SKAAS (G.t.d Technologies)", Role_Title: "Sap Cloud Platform Integration Consultant", Location: "Chennai", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "3-5 years", Key_Skills: "SAP Cloud Platform Integration", Posted_Date: "1 week ago", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-cloud-platform-integration-consultant-g-t-d-technologies-chennai-3-to-5-years-021226017262", Status: "Shortlisted", Notes: "Target city Chennai" },
+      { Date_Found: "2026-12-15", Company: "CGI", Role_Title: "SAP PI/PO & CPI Integration Consultant", Location: "Mumbai", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "2-5 years", Key_Skills: "SAP PI/PO, SAP CPI", Posted_Date: "2 weeks ago", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-pi-po-cpi-integration-consultant-cgi-information-systems-and-management-consultants-mumbai-2-to-5-years-031126918563", Status: "Shortlisted", Notes: "Matches PI/PO migration; Mumbai (low priority)" },
+      { Date_Found: "2026-12-15", Company: "Deloitte", Role_Title: "Consultant | SAP CPI | Mumbai | SAP | DSA SAP Accounts (Req 116061)", Location: "Mumbai", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "3-5 years", Key_Skills: "SAP CPI", Posted_Date: "2026-12-03", Match_Level: "Strong Match", Shift_Salary: "Not specified.", Source_Portal: "Deloitte Careers", Apply_Link: "https://southasiacareers.deloitte.com/job/Mumbai-Consultant-SAP-CPI-Mumbai-SAP-DSA-SAP-Accounts/62076344/", Status: "Shortlisted", Notes: "Direct Deloitte portal; Mumbai (low priority)" },
+      { Date_Found: "2026-12-15", Company: "Deloitte", Role_Title: "SAP CPI Consultant", Location: "Hyderabad", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "Not specified (check seniority)", Key_Skills: "SAP CPI", Posted_Date: "2026-12-11", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "LinkedIn", Apply_Link: "https://in.linkedin.com/jobs/view/sap-cpi-consultant-at-deloitte-4492135891", Status: "Shortlisted", Notes: "Primary city Hyderabad; exp unspecified on card" },
+      { Date_Found: "2026-12-15", Company: "Deloitte", Role_Title: "SAP BTP Consultant", Location: "Hyderabad", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "Not specified (check seniority)", Key_Skills: "SAP BTP", Posted_Date: "2026-12-12", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "LinkedIn", Apply_Link: "https://in.linkedin.com/jobs/view/sap-btp-consultant-at-deloitte-4492842910", Status: "Shortlisted", Notes: "Primary city Hyderabad; exp unspecified on card" },
+      { Date_Found: "2026-12-15", Company: "V2soft", Role_Title: "SAP BTP", Location: "Bengaluru, Kolkata, Coimbatore", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "1-3 years", Key_Skills: "SAP BTP", Posted_Date: "1 day ago", Match_Level: "Suitable Match", Shift_Salary: "3-5 LPA", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-btp-v2soft-kolkata-coimbatore-bengaluru-1-to-3-years-151226027016", Status: "Shortlisted", Notes: "Recent posting (1 day ago)" },
+      { Date_Found: "2026-12-15", Company: "Deloitte", Role_Title: "T&T-Customer-M&C-Consultant | CPI | Bengaluru (Req 111069)", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "Not specified (check seniority)", Key_Skills: "SAP CPI", Posted_Date: "2026-12-11", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Deloitte Careers", Apply_Link: "https://southasiacareers.deloitte.com/job/Bengaluru-T&T-Customer-M&C-Consultant-CPI-Bengaluru/61458544/", Status: "Shortlisted", Notes: "Direct Deloitte portal; exp unspecified" },
+      { Date_Found: "2026-12-15", Company: "Deloitte", Role_Title: "T&T-Customer-M&C-Consultant | SAP CPI | Bengaluru (Req 109535)", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "Not specified (check seniority)", Key_Skills: "SAP CPI", Posted_Date: "2026-12-10", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Deloitte Careers", Apply_Link: "https://southasiacareers.deloitte.com/job/Bengaluru-T&T-Customer-M&C-Consultant-SAP-CPI-Bengaluru/61442444/", Status: "Shortlisted", Notes: "Direct Deloitte portal; exp unspecified" },
+      { Date_Found: "2026-12-15", Company: "Deloitte", Role_Title: "Consultant | SAP BTP | Bengaluru | SAP | DSA Consumer & TMT (Req 111180)", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "Not specified (check seniority)", Key_Skills: "SAP BTP, SAP Integration Suite", Posted_Date: "2026-12-14", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Deloitte Careers", Apply_Link: "https://southasiacareers.deloitte.com/job/Bengaluru-Consultant-SAP-BTP-Bengaluru-SAP-DSA-Consumer-&-TMT/59903544/", Status: "Shortlisted", Notes: "Direct Deloitte portal; posted yesterday" },
+      { Date_Found: "2026-12-15", Company: "Deloitte", Role_Title: "SAP CPI Consultant", Location: "Pune", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "Not specified (check seniority)", Key_Skills: "SAP CPI", Posted_Date: "2026-12-11", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "LinkedIn", Apply_Link: "https://in.linkedin.com/jobs/view/sap-cpi-consultant-at-deloitte-4492146504", Status: "Shortlisted", Notes: "Exp unspecified on card" },
+      { Date_Found: "2026-12-15", Company: "Deloitte", Role_Title: "SAP CPI Consultant", Location: "Chennai", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "Not specified (check seniority)", Key_Skills: "SAP CPI", Posted_Date: "2026-12-11", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "LinkedIn", Apply_Link: "https://in.linkedin.com/jobs/view/sap-cpi-consultant-at-deloitte-4492131916", Status: "Shortlisted", Notes: "Exp unspecified on card" },
+      { Date_Found: "2026-12-15", Company: "Godrej Agrovet", Role_Title: "Sap Integration Consultant", Location: "Mumbai", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "3-5 years", Key_Skills: "SAP Integration", Posted_Date: "1 week ago", Match_Level: "Suitable Match", Shift_Salary: "Not specified.", Source_Portal: "Naukri", Apply_Link: "https://www.naukri.com/job-listings-sap-integration-consultant-godrej-agrovet-mumbai-all-areas-3-to-5-years-021226019733", Status: "Shortlisted", Notes: "In-house enterprise; Mumbai (low priority)" },
+      { Date_Found: "2026-12-15", Company: "BearingPoint", Role_Title: "SAP Integration Developer (SAP Integration Suite / CPI)", Location: "Bengaluru", Work_Mode: "Not specified.", Employment_Type: "Full-time", Required_Experience: "4+ years", Key_Skills: "SAP Integration Suite, SAP CPI", Posted_Date: "1 week ago", Match_Level: "Stretch Match", Shift_Salary: "Not specified.", Source_Portal: "LinkedIn", Apply_Link: "https://in.linkedin.com/jobs/view/sap-integration-developer-sap-integration-suite-cpi-at-bearingpoint-4497432700", Status: "Shortlisted", Notes: "Minimum 4 yrs (Stretch Match)" }
+    ];
+
+    const MATCH_ORDER = { "Strong Match": 0, "Suitable Match": 1, "Stretch Match": 2 };
+    function locRank(loc) {
+      const l = (loc || "").toLowerCase();
+      if (l.includes("hyderabad")) return 0;
+      if (l.includes("remote")) return 1;
+      if (l.includes("bengaluru") || l.includes("bangalore") || l.includes("pune") || l.includes("chennai")) return 2;
+      if (l.includes("mumbai")) return 4;
+      return 3;
+    }
+
+    const _savedJobs = JSON.parse(localStorage.getItem("pavan_sap_jobs_v6") || "null");
+    let jobs = Array.isArray(_savedJobs)
+      ? [
+          ...INITIAL_JOBS.filter(j => !_savedJobs.some(s => s.Apply_Link === j.Apply_Link)),
+          ..._savedJobs
+        ]
+      : INITIAL_JOBS;
+    let viewMode = "grouped";
+    const expandedCompanies = new Set();
+
+    function save() { localStorage.setItem("pavan_sap_jobs_v6", JSON.stringify(jobs)); }
+    function setViewMode(mode) {
+      viewMode = mode;
+      document.getElementById("groupBtn").classList.toggle("active-tab", mode === "grouped");
+      document.getElementById("flatBtn").classList.toggle("active-tab", mode === "flat");
+      render();
+    }
+    function toggleCompany(company) {
+      if (expandedCompanies.has(company)) expandedCompanies.delete(company);
+      else expandedCompanies.add(company);
+      render();
+    }
+    function matchBadge(level) {
+      if (level === "Strong Match") return `<span class="badge fit-strong">${level}</span>`;
+      if (level === "Suitable Match") return `<span class="badge fit-suitable">${level}</span>`;
+      return `<span class="badge fit-stretch">${level}</span>`;
+    }
+    function updateStatus(idx, val) {
+      jobs[idx].Status = val;
+      save();
+      render();
+    }
+    function getFilteredJobs() {
+      const q = document.getElementById("searchBox").value.toLowerCase();
+
+      return jobs.map((j, idx) => ({ ...j, _idx: idx }))
+        .filter(j => {
+          const text = `${j.Company} ${j.Role_Title} ${j.Location} ${j.Key_Skills} ${j.Match_Level} ${j.Source_Portal} ${j.Status} ${j.Notes}`.toLowerCase();
+          if (q && !text.includes(q)) return false;
+          return true;
+        })
+        .sort((a, b) => {
+          const ma = MATCH_ORDER[a.Match_Level] ?? 9;
+          const mb = MATCH_ORDER[b.Match_Level] ?? 9;
+          if (ma !== mb) return ma - mb;
+          return locRank(a.Location) - locRank(b.Location);
+        });
+    }
+    function rowCells(j, prefix = "") {
+      return `
+        <td><strong>${prefix}${j.Role_Title}</strong><br><span style="color:#94a3b8">${j.Company}</span></td>
+        <td>${j.Location}</td>
+        <td>${j.Work_Mode}</td>
+        <td>${j.Employment_Type}</td>
+        <td>${j.Required_Experience}</td>
+        <td>${j.Key_Skills}</td>
+        <td>${j.Posted_Date}</td>
+        <td>${matchBadge(j.Match_Level)}${j.Shift_Salary && j.Shift_Salary !== "Not specified." ? `<br><span style="color:#94a3b8;font-size:0.75rem">${j.Shift_Salary}</span>` : ""}</td>
+        <td><select onchange="updateStatus(${j._idx}, this.value)">${["Shortlisted","Applied","Interviewing","Skipped"].map(s => `<option ${j.Status === s ? "selected" : ""}>${s}</option>`).join("")}</select></td>
+        <td><a class="apply-link" href="${j.Apply_Link}" target="_blank" rel="noopener noreferrer">Apply (${j.Source_Portal})</a></td>
+      `;
+    }
+    function render() {
+      document.getElementById("tabJobCount").textContent = jobs.length;
+      document.getElementById("totalCount").textContent = jobs.length;
+      document.getElementById("strongCount").textContent = jobs.filter(j => j.Match_Level === "Strong Match").length;
+      document.getElementById("suitableCount").textContent = jobs.filter(j => j.Match_Level === "Suitable Match").length;
+      document.getElementById("stretchCount").textContent = jobs.filter(j => j.Match_Level === "Stretch Match").length;
+      document.getElementById("appliedCount").textContent = jobs.filter(j => j.Status === "Applied").length;
+
+      const filtered = getFilteredJobs();
+      const head = document.getElementById("tableHead");
+      const body = document.getElementById("jobBody");
+      head.innerHTML = `<tr><th>Role & Company</th><th>Location</th><th>Work Mode</th><th>Employment Type</th><th>Required Experience</th><th>Key Skills</th><th>Posted Date</th><th>Match Level</th><th>Status</th><th>Apply Link</th></tr>`;
+      body.innerHTML = "";
+
+      if (viewMode === "flat") {
+        filtered.forEach(j => {
+          const tr = document.createElement("tr");
+          tr.className = "flat-row";
+          tr.innerHTML = rowCells(j);
+          body.appendChild(tr);
+        });
+        return;
+      }
+
+      const groups = new Map();
+      filtered.forEach(j => {
+        if (!groups.has(j.Company)) groups.set(j.Company, []);
+        groups.get(j.Company).push(j);
+      });
+
+      groups.forEach((items, company) => {
+        if (items.length === 1) {
+          const tr = document.createElement("tr");
+          tr.className = "flat-row";
+          tr.innerHTML = rowCells(items[0]);
+          body.appendChild(tr);
+          return;
+        }
+        const isOpen = expandedCompanies.has(company);
+        const locs = [...new Set(items.map(i => i.Location))].join(", ");
+        const portals = [...new Set(items.map(i => i.Source_Portal))].join(", ");
+        const strongN = items.filter(i => i.Match_Level === "Strong Match").length;
+        const appliedN = items.filter(i => i.Status === "Applied").length;
+
+        const groupTr = document.createElement("tr");
+        groupTr.className = "company-row";
+        groupTr.onclick = () => toggleCompany(company);
+        groupTr.innerHTML = `
+          <td><span class="chevron">${isOpen ? "▾" : "▸"}</span><strong>${company}</strong><span class="count-pill">${items.length} openings</span></td>
+          <td>${locs}</td>
+          <td>Mixed</td>
+          <td>Full-time</td>
+          <td>3–5 yrs / Unspecified</td>
+          <td>SAP CPI, SAP BTP, Integration Suite</td>
+          <td>Recent</td>
+          <td>${strongN > 0 ? `<span class="badge fit-strong">${strongN} Strong</span>` : `<span class="badge fit-suitable">${items.length} Suitable</span>`}</td>
+          <td style="color:#94a3b8">${appliedN}/${items.length} Applied</td>
+          <td><button onclick="event.stopPropagation(); toggleCompany('${company.replace(/'/g, "\\'")}')">${isOpen ? "Hide" : "View All (" + portals + ")"}</button></td>
+        `;
+        body.appendChild(groupTr);
+
+        if (isOpen) {
+          items.forEach(j => {
+            const tr = document.createElement("tr");
+            tr.className = "nested-row";
+            tr.innerHTML = rowCells(j, "↳ ");
+            body.appendChild(tr);
+          });
+        }
+      });
+    }
+    function copyPitch() {
+      const pitch = "Hi, I noticed your SAP BTP Integration Suite / CPI opening. I have ~3 years of SAP integration experience across SAP BTP Integration Suite (CPI), PI/PO 7.5 to Cloud Foundry migration (Ingenia Polymers on S/4HANA RISE), S/4HANA Public Cloud B2B/PTP rollouts (Panasonic), and SuccessFactors OData/REST integrations (Kout Foods), plus SAP Joule Studio Developer certification. I've applied via the portal and would be glad to connect for a quick discussion.";
+      navigator.clipboard.writeText(pitch).then(() => {
+        const t = document.getElementById("toast");
+        t.style.display = "block";
+        setTimeout(() => t.style.display = "none", 2000);
+      });
+    }
+    function parseCSVLine(line) {
+      const out = []; let cur = ""; let inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        if (c === '"') {
+          if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+          else { inQ = !inQ; }
+        }
+        else if (c === ',' && !inQ) { out.push(cur); cur = ""; }
+        else cur += c;
+      }
+      out.push(cur);
+      return out;
+    }
+    function loadCSV(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const lines = reader.result.trim().split(/\r?\n/);
+        const headers = parseCSVLine(lines[0]);
+        jobs = lines.slice(1).map(l => {
+          const cols = parseCSVLine(l);
+          const obj = {};
+          headers.forEach((h, i) => obj[h] = cols[i] || "");
+          return obj;
+        });
+        save();
+        render();
+      };
+      reader.readAsText(file);
+    }
+    function exportCSV() {
+      const headers = ["Date_Found","Company","Role_Title","Location","Work_Mode","Employment_Type","Required_Experience","Key_Skills","Posted_Date","Match_Level","Shift_Salary","Source_Portal","Apply_Link","Status","Applied_Date","Recruiter_Contact","Next_Follow_Up","Notes"];
+      const esc = v => `"${String(v || "").replace(/"/g, '""')}"`;
+      const csv = [headers.join(","), ...jobs.map(j => headers.map(h => esc(j[h])).join(","))].join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = "job_tracker.csv";
+      a.click();
+    }
+    const INITIAL_PARKED = [
+      {
+        id: "apply-shortlist",
+        bucket: "todo",
+        title: "Review & Apply to Top Strong Matches (Hyderabad / Remote)",
+        category: "Career To-Do",
+        status: "In Progress",
+        notes: "Use Profile_ATS.docx and the 1-click recruiter pitch from Job Tracker.",
+        steps: [
+          { text: "Apply to Net Connect (Hyderabad) & CCS Technologies (Remote)", done: false },
+          { text: "Apply to Deloitte Hyderabad / Bengaluru / Chennai / Mumbai roles", done: false },
+          { text: "Send LinkedIn recruiter outreach DMs after applying", done: false }
+        ]
+      },
+      {
+        id: "cloud-pipeline",
+        bucket: "parked",
+        title: "Cloud Pipeline Setup (GitHub Actions + Gemini + GitHub Pages)",
+        category: "Automation / Cloud",
+        status: "Parked",
+        notes: "Files ready in workspace (GITHUB_ACTIONS_SETUP.md, daily-job-search.yml, cloud_job_search.py). Keep .docx resumes & job_search_profile.md private.",
+        steps: [
+          { text: "Get free Gemini API key from Google AI Studio", done: false },
+          { text: "Create GitHub repository & upload workflow, script, tracker, and dashboard", done: false },
+          { text: "Add GEMINI_API_KEY under Settings -> Secrets and variables -> Actions", done: false },
+          { text: "Enable GitHub Pages (Source: GitHub Actions)", done: false },
+          { text: "Trigger first Run workflow test & open live dashboard URL", done: false }
+        ]
+      },
+      {
+        id: "global-phase2",
+        bucket: "parked",
+        title: "Phase 2: Outside India / Global SAP Roles",
+        category: "Career Search",
+        status: "Parked",
+        notes: "Resume after Phase 1 India full-time switch is completed.",
+        steps: [
+          { text: "Expand automated search & profile targets to Europe, Middle East, and remote global roles", done: false }
+        ]
+      },
+      {
+        id: "freelance-contracts",
+        bucket: "parked",
+        title: "Freelance / Part-Time SAP CPI Contracts",
+        category: "Career Search",
+        status: "Parked",
+        notes: "Parallel part-time support/consulting after full-time switch is finalized.",
+        steps: [
+          { text: "Set up Upwork and specialist SAP contract agency profiles (Eursap, K2, RED Global)", done: false }
+        ]
+      },
+      {
+        id: "cpi-mcp-project",
+        bucket: "parked",
+        title: "SAP CPI + MCP Innovation Mini-Project",
+        category: "Portfolio / Tech",
+        status: "Parked",
+        notes: "Connect Antigravity via MCP server to SAP Integration Suite OData (MessageProcessingLogs) APIs.",
+        steps: [
+          { text: "Design MCP server wrapper for SAP CPI MessageProcessingLogs & failed iFlow triage", done: false }
+        ]
+      }
+    ];
+
+    let parkedTasks = JSON.parse(localStorage.getItem("pavan_parked_tasks_v2") || "null") || INITIAL_PARKED;
+    function saveParked() { localStorage.setItem("pavan_parked_tasks_v2", JSON.stringify(parkedTasks)); }
+
+    let personalItems = JSON.parse(localStorage.getItem("pavan_personal_v1") || "null") || [
+      { id: "p1", title: "Daily Health & Focus Routine", category: "Health & Habits", status: "Active", note: "Keep track of sleep, workout, and evening screen break", done: false },
+      { id: "p2", title: "Monthly Bills & Finance Check", category: "Finance & Bills", status: "Active", note: "Add your recurring due dates or savings goals here", done: false }
+    ];
+    function savePersonal() { localStorage.setItem("pavan_personal_v1", JSON.stringify(personalItems)); }
+
+    function switchPage(page) {
+      document.getElementById("jobsPage").classList.toggle("hidden", page !== "jobs");
+      document.getElementById("personalPage").classList.toggle("hidden", page !== "personal");
+      document.getElementById("parkedPage").classList.toggle("hidden", page !== "parked");
+      document.getElementById("tabJobsBtn").classList.toggle("active", page === "jobs");
+      document.getElementById("tabPersonalBtn").classList.toggle("active", page === "personal");
+      document.getElementById("tabParkedBtn").classList.toggle("active", page === "parked");
+      if (page === "personal") renderPersonal();
+      if (page === "parked") renderParked();
+    }
+
+    function addPersonalItem() {
+      const titleEl = document.getElementById("newPersonalTitle");
+      const catEl = document.getElementById("newPersonalCat");
+      const noteEl = document.getElementById("newPersonalNote");
+      const title = titleEl.value.trim();
+      if (!title) return;
+      personalItems.unshift({ id: "p-" + Date.now(), title, category: catEl.value, status: "Active", note: noteEl.value.trim(), done: false });
+      titleEl.value = "";
+      noteEl.value = "";
+      savePersonal();
+      renderPersonal();
+    }
+
+    function togglePersonalDone(idx) {
+      personalItems[idx].done = !personalItems[idx].done;
+      savePersonal();
+      renderPersonal();
+    }
+
+    function renderPersonal() {
+      document.getElementById("tabPersonalCount").textContent = personalItems.length;
+      const grid = document.getElementById("personalGrid");
+      grid.innerHTML = "";
+      personalItems.forEach((item, idx) => {
+        const card = document.createElement("div");
+        card.className = "parked-card";
+        card.innerHTML = `
+          <div class="parked-card-head">
+            <div>
+              <h3 class="${item.done ? "todo-done" : ""}">${item.title}</h3>
+              <div class="parked-meta">${item.category}</div>
+            </div>
+            <label style="font-size:0.82rem;cursor:pointer">
+              <input type="checkbox" ${item.done ? "checked" : ""} onchange="togglePersonalDone(${idx})" /> Done
+            </label>
+          </div>
+          <div class="parked-meta">${item.note || ""}</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function toggleTodo(taskIdx, stepIdx) {
+      parkedTasks[taskIdx].steps[stepIdx].done = !parkedTasks[taskIdx].steps[stepIdx].done;
+      saveParked();
+      renderParked();
+    }
+
+    function updateTaskStatus(taskIdx, val) {
+      parkedTasks[taskIdx].status = val;
+      saveParked();
+      renderParked();
+    }
+
+    function updateTaskBucket(taskIdx, bucket) {
+      parkedTasks[taskIdx].bucket = bucket;
+      parkedTasks[taskIdx].status = bucket === "todo" ? "In Progress" : "Parked";
+      saveParked();
+      renderParked();
+    }
+
+    function addParkedTask() {
+      const bucketEl = document.getElementById("newTaskBucket");
+      const titleEl = document.getElementById("newTaskTitle");
+      const stepsEl = document.getElementById("newTaskSteps");
+      const title = titleEl.value.trim();
+      if (!title) return;
+      const bucket = bucketEl.value;
+      const steps = stepsEl.value.split(",").map(s => s.trim()).filter(Boolean).map(text => ({ text, done: false }));
+      parkedTasks.unshift({
+        id: "task-" + Date.now(),
+        bucket,
+        title,
+        category: bucket === "todo" ? "To-Do" : "Parked",
+        status: bucket === "todo" ? "In Progress" : "Parked",
+        notes: "Added from Vaikuntha OS",
+        steps: steps.length ? steps : [{ text: "Complete this item", done: false }]
+      });
+      titleEl.value = "";
+      stepsEl.value = "";
+      saveParked();
+      renderParked();
+    }
+
+    function buildTaskCard(t, tIdx) {
+      const card = document.createElement("div");
+      card.className = "parked-card";
+      const doneCount = t.steps.filter(s => s.done).length;
+      const bucket = t.bucket || "parked";
+      card.innerHTML = `
+        <div class="parked-card-head">
+          <div>
+            <h3>${t.title}</h3>
+            <div class="parked-meta">${t.category} • ${doneCount}/${t.steps.length} done</div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <select onchange="updateTaskBucket(${tIdx}, this.value)">
+              <option value="todo" ${bucket === "todo" ? "selected" : ""}>To-Do</option>
+              <option value="parked" ${bucket === "parked" ? "selected" : ""}>Parked</option>
+            </select>
+            <select onchange="updateTaskStatus(${tIdx}, this.value)">
+              ${["In Progress", "Parked", "Done"].map(s => `<option ${t.status === s ? "selected" : ""}>${s}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="parked-meta">${t.notes || ""}</div>
+        <ul class="todo-list">
+          ${t.steps.map((st, sIdx) => `
+            <li>
+              <input type="checkbox" ${st.done ? "checked" : ""} onchange="toggleTodo(${tIdx}, ${sIdx})" />
+              <span class="${st.done ? "todo-done" : ""}">${st.text}</span>
+            </li>
+          `).join("")}
+        </ul>
+      `;
+      return card;
+    }
+
+    function renderParked() {
+      document.getElementById("tabParkedCount").textContent = parkedTasks.length;
+      const todoGrid = document.getElementById("todoGrid");
+      const parkedGrid = document.getElementById("parkedGrid");
+      todoGrid.innerHTML = "";
+      parkedGrid.innerHTML = "";
+      let todoN = 0, parkedN = 0;
+      parkedTasks.forEach((t, tIdx) => {
+        const card = buildTaskCard(t, tIdx);
+        if ((t.bucket || "parked") === "todo") {
+          todoGrid.appendChild(card);
+          todoN++;
+        } else {
+          parkedGrid.appendChild(card);
+          parkedN++;
+        }
+      });
+      document.getElementById("todoCount").textContent = todoN;
+      document.getElementById("parkedOnlyCount").textContent = parkedN;
+    }
+
+    document.getElementById("tabPersonalCount").textContent = personalItems.length;
+    document.getElementById("tabParkedCount").textContent = parkedTasks.length;
+    render();
+  </script>
+</body>
+</html>
