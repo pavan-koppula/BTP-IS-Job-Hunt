@@ -43,6 +43,7 @@ jobs:
           git add job_tracker.csv job_dashboard.html index.html daily_reports/
           if ! git diff --cached --quiet; then
             git commit -m "chore: update SAP BTP job tracker and dashboard"
+            git pull --rebase origin main
             git push
           fi
 
