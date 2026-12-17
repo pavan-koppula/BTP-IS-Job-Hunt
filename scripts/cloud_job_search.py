@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote_plus, urljoin
@@ -22,6 +23,8 @@ INDEX_PATH = ROOT / "index.html"
 REPORTS_DIR = ROOT / "daily_reports"
 
 REQUEST_TIMEOUT = 20
+GEMINI_TIMEOUT = 45
+GEMINI_PACE_SECONDS = 1.5
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -123,10 +126,10 @@ def load_existing_tracker() -> tuple[list[dict[str, str]], set[str], set[tuple[s
     return rows, seen_urls, seen_keys
 
 
-def fetch_deloitte_south_asia(notes: list[str]) -> list[dict[str, str]]:
+def fetch_deloitte_south_asia(notes: list[str], seen_urls: set[str] | None = None) -> list[dict[str, str]]:
     """Fetch public SAP CPI / Integration Suite listings from Deloitte South Asia."""
     candidates: list[dict[str, str]] = []
-    seen_local: set[str] = set()
+    seen_local: set[str] = set(seen_urls or ())
     base = "https://southasiacareers.deloitte.com"
     queries = ["SAP CPI", "SAP Integration Suite", "SAP BTP Integration"]
 
@@ -376,17 +379,35 @@ Candidate input:
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
     }
 
-    try:
-        resp = requests.post(endpoint, headers=req_headers, json=payload, timeout=REQUEST_TIMEOUT)
-        resp.raise_for_status()
-        data = resp.json()
-        raw = data["candidates"][0]["content"]["parts"][0]["text"]
-        parsed = json.loads(raw)
-    except (requests.RequestException, KeyError, IndexError, json.JSONDecodeError) as exc:
-        err_detail = sanitize_error(str(exc))
-        if isinstance(exc, requests.HTTPError) and exc.response is not None:
-            err_detail = f"HTTP {exc.response.status_code} ({model})"
-        notes.append(f"Gemini classification skipped for {candidate.get('role_title')}: {err_detail}")
+    last_err = "Unknown error"
+    for attempt, delay in enumerate((0, 5, 15), start=1):
+        if delay:
+            time.sleep(delay)
+        try:
+            time.sleep(GEMINI_PACE_SECONDS)
+            resp = requests.post(endpoint, headers=req_headers, json=payload, timeout=GEMINI_TIMEOUT)
+            if resp.status_code in (429, 503) and attempt < 3:
+                last_err = f"HTTP {resp.status_code} ({model})"
+                continue
+            resp.raise_for_status()
+            data = resp.json()
+            raw = data["candidates"][0]["content"]["parts"][0]["text"]
+            parsed = json.loads(raw)
+            break
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last_err = sanitize_error(str(exc))
+            if attempt < 3:
+                continue
+            notes.append(f"Gemini classification skipped for {candidate.get('role_title')}: {last_err}")
+            return None
+        except (requests.RequestException, KeyError, IndexError, json.JSONDecodeError) as exc:
+            err_detail = sanitize_error(str(exc))
+            if isinstance(exc, requests.HTTPError) and exc.response is not None:
+                err_detail = f"HTTP {exc.response.status_code} ({model})"
+            notes.append(f"Gemini classification skipped for {candidate.get('role_title')}: {err_detail}")
+            return None
+    else:
+        notes.append(f"Gemini classification skipped for {candidate.get('role_title')}: {last_err}")
         return None
 
     min_years = parsed.get("min_years")
@@ -508,7 +529,7 @@ def main() -> int:
     notes: list[str] = []
 
     existing_rows, seen_urls, seen_keys = load_existing_tracker()
-    candidates = fetch_deloitte_south_asia(notes) + fetch_serper_jobs(notes)
+    candidates = fetch_deloitte_south_asia(notes, seen_urls) + fetch_serper_jobs(notes)
 
     new_rows: list[dict[str, str]] = []
     for cand in candidates:
