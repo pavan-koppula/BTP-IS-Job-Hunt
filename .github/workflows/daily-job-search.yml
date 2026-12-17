@@ -2,8 +2,8 @@ name: Daily SAP BTP Job Search
 
 on:
   schedule:
-    # Off-peak minutes (~8:47 AM IST / 03:17 UTC and ~5:47 PM IST / 12:17 UTC) to avoid GitHub :00/:30 cron queue spikes
-    - cron: "17 3,12 * * *"
+    # Temporary test schedule: 11:40 AM IST (06:10 UTC) daily — will restore to ~9:00 AM & 6:00 PM IST after verification
+    - cron: "10 6 * * *"
   workflow_dispatch:
 
 permissions:
