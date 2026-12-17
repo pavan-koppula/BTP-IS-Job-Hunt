@@ -2,8 +2,8 @@ name: Daily SAP BTP Job Search
 
 on:
   schedule:
-    # Temporary test schedule: 11:40 AM IST (06:10 UTC) daily — will restore to ~9:00 AM & 6:00 PM IST after verification
-    - cron: "10 6 * * *"
+    # Temporary test schedule: 12:23 PM IST (06:53 UTC) — off-peak minute with ~25 min lead time; restore to morning/evening after verification
+    - cron: "53 6 * * *"
   workflow_dispatch:
 
 permissions:
