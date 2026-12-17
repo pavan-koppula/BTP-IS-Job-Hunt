@@ -25,6 +25,8 @@ REPORTS_DIR = ROOT / "daily_reports"
 REQUEST_TIMEOUT = 20
 GEMINI_TIMEOUT = 45
 GEMINI_PACE_SECONDS = 1.5
+BATCH_SIZE = 8
+
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -55,6 +57,54 @@ CSV_HEADERS = [
 ]
 
 MATCH_ORDER = {"Strong Match": 0, "Suitable Match": 1, "Stretch Match": 2}
+
+RMK_PORTALS = [
+    {
+        "company": "Deloitte India",
+        "portal": "Deloitte Careers",
+        "base": "https://southasiacareers.deloitte.com",
+        "search_path": "/search/",
+        "queries": ["SAP CPI", "SAP Integration Suite", "SAP BTP Integration"],
+    },
+    {
+        "company": "EY",
+        "portal": "EY Careers",
+        "base": "https://careers.ey.com",
+        "search_path": "/ey/search/",
+        "queries": ["SAP CPI", "SAP Integration Suite", "SAP BTP"],
+    },
+    {
+        "company": "YASH Technologies",
+        "portal": "YASH Careers",
+        "base": "https://careers.yash.com",
+        "search_path": "/search/",
+        "queries": ["SAP CPI", "SAP Integration Suite", "SAP BTP"],
+    },
+]
+
+SMARTRECRUITERS_PORTALS = [
+    {"company": "Bosch (BGSW)", "portal": "Bosch Careers", "slug": "BoschGroup"},
+    {"company": "Nagarro", "portal": "Nagarro Careers", "slug": "Nagarro1"},
+]
+
+SENIOR_TITLE_RE = re.compile(
+    r"\b(associate director|director|vice president|vp|partner|manager|assistant manager|sr\.?\s*manager|senior manager|principal)\b",
+    re.I,
+)
+INTEGRATION_TOKEN_RE = re.compile(
+    r"\b(cpi|integration|btp|api management|edi|tpm|event mesh|pi/po|pi po|xi/pi|boomi|mulesoft)\b",
+    re.I,
+)
+NON_INTEGRATION_TITLE_RE = re.compile(
+    r"\b(sap\s+(?:basis|abap|hcm|pm|fiori|ui5|capm|sd|mm|fico|pp|qm|ewm|gts|mdg|bw|sac)|others)\b",
+    re.I,
+)
+MIN_5PLUS_YRS_RE = re.compile(
+    r"\b(?:minimum(?:\s+of)?\s+|min\.?\s+)?(?:[5-9]|1\d)\s*(?:\+|[-–to]+\s*(?:[6-9]|1\d|2\d))\s*years?\b",
+    re.I,
+)
+
+_MODEL_POOL: list[str] | None = None
 
 
 def normalize_text(value: str) -> str:
@@ -100,6 +150,35 @@ def is_target_india_location(location: str) -> bool:
     return any(token in loc for token in allowed)
 
 
+def sanitize_error(message: str) -> str:
+    """Strip any API key tokens or query secrets from logged diagnostic messages."""
+    cleaned = re.sub(r"([?&](?:key|api_key)=)[^&\s'\"]+", r"\1[REDACTED]", message, flags=re.I)
+    cleaned = re.sub(r"AIza[0-9A-Za-z\-_]{20,}", "[REDACTED]", cleaned)
+    return cleaned
+
+
+def should_pre_exclude(title: str, raw_text: str) -> bool:
+    """Drop obvious senior/management or unrelated SAP module listings before calling Gemini."""
+    if SENIOR_TITLE_RE.search(title or ""):
+        return True
+    if NON_INTEGRATION_TITLE_RE.search(title or "") and not INTEGRATION_TOKEN_RE.search(title or ""):
+        return True
+    combined = f"{title} {raw_text}"
+    if not INTEGRATION_TOKEN_RE.search(combined):
+        return True
+    if MIN_5PLUS_YRS_RE.search(raw_text or ""):
+        return True
+    return False
+
+
+def strip_html(html_text: str) -> str:
+    """Convert HTML fragment to compact plain text."""
+    soup = BeautifulSoup(html_text or "", "html.parser")
+    for tag in soup(["script", "style", "noscript"]):
+        tag.decompose()
+    return re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
+
+
 def load_existing_tracker() -> tuple[list[dict[str, str]], set[str], set[tuple[str, str, str]]]:
     """Load existing rows and deduplication sets from job_tracker.csv."""
     if not TRACKER_PATH.exists():
@@ -126,20 +205,30 @@ def load_existing_tracker() -> tuple[list[dict[str, str]], set[str], set[tuple[s
     return rows, seen_urls, seen_keys
 
 
-def fetch_deloitte_south_asia(notes: list[str], seen_urls: set[str] | None = None) -> list[dict[str, str]]:
-    """Fetch public SAP CPI / Integration Suite listings from Deloitte South Asia."""
-    candidates: list[dict[str, str]] = []
-    seen_local: set[str] = set(seen_urls or ())
-    base = "https://southasiacareers.deloitte.com"
-    queries = ["SAP CPI", "SAP Integration Suite", "SAP BTP Integration"]
+def fetch_job_snippet(url: str) -> str:
+    """Fetch plain-text excerpt from a job detail page for experience/skill extraction."""
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
+        resp.raise_for_status()
+    except requests.RequestException:
+        return ""
+    return strip_html(resp.text)[:3500]
 
-    for query in queries:
-        url = f"{base}/search/?createNewAlert=false&q={quote_plus(query)}"
+
+def fetch_rmk_portal(portal_cfg: dict[str, Any], notes: list[str], seen_urls: set[str]) -> list[dict[str, str]]:
+    """Fetch public SAP CPI / Integration Suite listings from SuccessFactors RMK career portals."""
+    candidates: list[dict[str, str]] = []
+    seen_local: set[str] = set(seen_urls)
+    base = portal_cfg["base"]
+    search_path = portal_cfg["search_path"]
+
+    for query in portal_cfg["queries"]:
+        url = f"{base}{search_path}?createNewAlert=false&q={quote_plus(query)}"
         try:
             resp = requests.get(url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
             resp.raise_for_status()
         except requests.RequestException as exc:
-            notes.append(f"Deloitte Careers ({query}): {exc}")
+            notes.append(f"{portal_cfg['portal']} ({query}): {sanitize_error(str(exc))}")
             continue
 
         soup = BeautifulSoup(resp.text, "html.parser")
@@ -160,15 +249,22 @@ def fetch_deloitte_south_asia(notes: list[str], seen_urls: set[str] | None = Non
 
             if not is_target_india_location(location):
                 continue
+            if SENIOR_TITLE_RE.search(title) or (
+                NON_INTEGRATION_TITLE_RE.search(title) and not INTEGRATION_TOKEN_RE.search(title)
+            ):
+                continue
 
             snippet = fetch_job_snippet(href)
+            if should_pre_exclude(title, snippet):
+                continue
+
             candidates.append(
                 {
-                    "company": "Deloitte India",
+                    "company": portal_cfg["company"],
                     "role_title": title,
                     "location": location,
                     "posted_date": posted,
-                    "source_portal": "Deloitte Careers",
+                    "source_portal": portal_cfg["portal"],
                     "apply_link": href,
                     "raw_text": snippet,
                 }
@@ -176,26 +272,83 @@ def fetch_deloitte_south_asia(notes: list[str], seen_urls: set[str] | None = Non
     return candidates
 
 
-def fetch_job_snippet(url: str) -> str:
-    """Fetch plain-text excerpt from a job detail page for experience/skill extraction."""
-    try:
-        resp = requests.get(url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
-        resp.raise_for_status()
-    except requests.RequestException:
-        return ""
-    soup = BeautifulSoup(resp.text, "html.parser")
-    for tag in soup(["script", "style", "noscript"]):
-        tag.decompose()
-    text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
-    return text[:4500]
+def fetch_smartrecruiters_portal(
+    cfg: dict[str, str], notes: list[str], seen_urls: set[str]
+) -> list[dict[str, str]]:
+    """Fetch India SAP integration openings from public SmartRecruiters JSON APIs."""
+    candidates: list[dict[str, str]] = []
+    seen_local: set[str] = set(seen_urls)
+    slug = cfg["slug"]
+
+    for query in ("SAP CPI", "SAP Integration Suite", "SAP BTP"):
+        api_url = f"https://api.smartrecruiters.com/v1/companies/{slug}/postings?q={quote_plus(query)}&limit=25"
+        try:
+            resp = requests.get(api_url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
+            resp.raise_for_status()
+            items = resp.json().get("content", [])
+        except (requests.RequestException, ValueError) as exc:
+            notes.append(f"{cfg['portal']} ({query}): {sanitize_error(str(exc))}")
+            continue
+
+        for item in items:
+            loc_obj = item.get("location") or {}
+            country = (loc_obj.get("country") or "").lower()
+            full_loc = loc_obj.get("fullLocation") or loc_obj.get("city") or ""
+            if country != "in" and not is_target_india_location(full_loc):
+                continue
+
+            posting_id = item.get("id", "")
+            if not posting_id:
+                continue
+            title = item.get("name", "")
+            if SENIOR_TITLE_RE.search(title):
+                continue
+
+            detail_url = f"https://api.smartrecruiters.com/v1/companies/{slug}/postings/{posting_id}"
+            try:
+                d_resp = requests.get(detail_url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
+                d_resp.raise_for_status()
+                detail = d_resp.json()
+            except (requests.RequestException, ValueError):
+                continue
+
+            apply_url = (detail.get("postingUrl") or f"https://jobs.smartrecruiters.com/{slug}/{posting_id}").split("?")[0].rstrip("/")
+            if apply_url in seen_local:
+                continue
+            seen_local.add(apply_url)
+
+            sections = (detail.get("jobAd") or {}).get("sections") or {}
+            raw_parts = [
+                strip_html((sections.get(key) or {}).get("text", ""))
+                for key in ("jobDescription", "qualifications", "additionalInformation")
+            ]
+            raw_text = " ".join(p for p in raw_parts if p)[:3500]
+            if should_pre_exclude(title, raw_text):
+                continue
+
+            released = (item.get("releasedDate") or "")[:10] or "Not specified."
+            emp_type = ((item.get("typeOfEmployment") or {}).get("label") or "Not specified.")
+            candidates.append(
+                {
+                    "company": cfg["company"],
+                    "role_title": title,
+                    "location": full_loc or "India",
+                    "employment_type": emp_type,
+                    "posted_date": released,
+                    "source_portal": cfg["portal"],
+                    "apply_link": apply_url,
+                    "raw_text": raw_text,
+                }
+            )
+    return candidates
 
 
 def fetch_serper_jobs(notes: list[str]) -> list[dict[str, str]]:
-    """Optional cloud web/board search when SERPER_API_KEY secret is configured."""
+    """Optional cloud web/board/portal search when SERPER_API_KEY secret is configured."""
     api_key = os.getenv("SERPER_API_KEY", "").strip()
     if not api_key:
         notes.append(
-            "Broad aggregator scan (Naukri/LinkedIn/Indeed/Glassdoor/Foundit) skipped in cloud "
+            "Broad aggregator & JS-portal scan (Naukri/LinkedIn/Indeed/Workday/company sites) skipped in cloud "
             "(optional SERPER_API_KEY secret not set)."
         )
         return []
@@ -204,6 +357,8 @@ def fetch_serper_jobs(notes: list[str]) -> list[dict[str, str]]:
         '("SAP BTP Integration Suite" OR "SAP CPI" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "Remote") (site:naukri.com OR site:in.indeed.com OR site:in.linkedin.com/jobs)',
         '("SAP BTP Integration Suite" OR "SAP CPI" OR "SAP API Management" OR "SAP PI/PO to CPI" OR "SAP Event Mesh") India (site:foundit.in OR site:glassdoor.co.in OR site:instahyre.com OR site:hirist.tech OR site:cutshort.io)',
         '("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Integration Developer" OR "SAP B2B") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "India") (site:myworkdayjobs.com OR site:boards.greenhouse.io OR site:jobs.lever.co OR site:jobs.smartrecruiters.com)',
+        '("SAP CPI" OR "SAP BTP Integration Suite") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "India") (site:jobs.sap.com OR site:accenture.com OR site:infosys.com OR site:capgemini.com OR site:tcs.com OR site:cognizant.com OR site:wipro.com OR site:hcltech.com OR site:techmahindra.com OR site:ltimindtree.com)',
+        '("SAP CPI" OR "SAP Integration Suite") India (site:siemens.com OR site:novartis.com OR site:se.com OR site:shell.com OR site:unilever.com OR site:pepsico.com OR site:abb.com OR site:honeywell.com OR site:eursap.eu OR site:redglobal.com)',
     ]
     candidates: list[dict[str, str]] = []
     seen: set[str] = set()
@@ -219,7 +374,7 @@ def fetch_serper_jobs(notes: list[str]) -> list[dict[str, str]]:
             resp.raise_for_status()
             data = resp.json()
         except requests.RequestException as exc:
-            notes.append(f"Serper web search error: {exc}")
+            notes.append(f"Serper web search error: {sanitize_error(str(exc))}")
             continue
 
         for item in data.get("organic", []):
@@ -227,15 +382,19 @@ def fetch_serper_jobs(notes: list[str]) -> list[dict[str, str]]:
             if not link or link in seen:
                 continue
             seen.add(link)
+            title = item.get("title", "")
+            snippet = item.get("snippet", "")
+            if should_pre_exclude(title, snippet):
+                continue
             candidates.append(
                 {
                     "company": "Not specified.",
-                    "role_title": item.get("title", ""),
+                    "role_title": title,
                     "location": "India",
                     "posted_date": item.get("date") or "Not specified.",
                     "source_portal": infer_portal(link),
                     "apply_link": link,
-                    "raw_text": item.get("snippet", ""),
+                    "raw_text": snippet,
                 }
             )
     return candidates
@@ -254,6 +413,10 @@ def infer_portal(url: str) -> str:
         ("hirist.", "Hirist"),
         ("cutshort.io", "Cutshort"),
         ("deloitte.com", "Deloitte Careers"),
+        ("ey.com", "EY Careers"),
+        ("yash.com", "YASH Careers"),
+        ("sap.com", "SAP Careers"),
+        ("smartrecruiters.com", "SmartRecruiters"),
     ]
     for domain, label in mapping:
         if domain in lower:
@@ -261,33 +424,15 @@ def infer_portal(url: str) -> str:
     return "Employer Portal"
 
 
-_RESOLVED_MODEL: str | None = None
-
-
-def sanitize_error(message: str) -> str:
-    """Strip any API key tokens or query secrets from logged diagnostic messages."""
-    cleaned = re.sub(r"([?&](?:key|api_key)=)[^&\s'\"]+", r"\1[REDACTED]", message, flags=re.I)
-    cleaned = re.sub(r"AIza[0-9A-Za-z\-_]{20,}", "[REDACTED]", cleaned)
-    return cleaned
-
-
-def resolve_gemini_model(api_key: str) -> str:
-    """Resolve an active generateContent-capable Gemini Flash model via v1beta/models."""
-    global _RESOLVED_MODEL
-    if _RESOLVED_MODEL:
-        return _RESOLVED_MODEL
+def resolve_gemini_models(api_key: str) -> list[str]:
+    """Resolve ordered list of active generateContent Gemini Flash models (preferring lite for higher quota)."""
+    global _MODEL_POOL
+    if _MODEL_POOL is not None:
+        return _MODEL_POOL
 
     env_model = os.getenv("GEMINI_MODEL", "").strip()
-    if env_model:
-        _RESOLVED_MODEL = env_model
-        return _RESOLVED_MODEL
+    fallback = ["gemini-2.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"]
 
-    fallback_candidates = [
-        "gemini-3.8-flash",
-        "gemini-3.5-flash",
-        "gemini-3-flash-preview",
-        "gemini-2.5-flash",
-    ]
     try:
         resp = requests.get(
             "https://generativelanguage.googleapis.com/v1beta/models",
@@ -296,8 +441,8 @@ def resolve_gemini_model(api_key: str) -> str:
         )
         resp.raise_for_status()
         models = resp.json().get("models", [])
-        usable = []
-        any_gen = []
+        flash_models: list[str] = []
+        any_gen: list[str] = []
         for m in models:
             name = (m.get("name") or "").removeprefix("models/")
             methods = m.get("supportedGenerationMethods") or []
@@ -308,55 +453,75 @@ def resolve_gemini_model(api_key: str) -> str:
             ):
                 any_gen.append(name)
                 if "flash" in lower:
-                    usable.append(name)
-        pool = usable or any_gen
+                    flash_models.append(name)
+
+        pool = flash_models or any_gen
         if pool:
-            # Prefer stable, non-lite, highest numeric version
             def score(n: str) -> tuple[int, int, list[int], str]:
                 ln = n.lower()
+                is_lite = 1 if "lite" in ln else 0
                 is_stable = 1 if ("preview" not in ln and "exp" not in ln) else 0
-                is_full = 1 if "lite" not in ln else 0
                 nums = [int(x) for x in re.findall(r"\d+", ln)]
-                return (is_stable, is_full, nums, n)
+                return (is_lite, is_stable, nums, n)
 
             pool.sort(key=score, reverse=True)
-            _RESOLVED_MODEL = pool[0]
-            return _RESOLVED_MODEL
+            if env_model and env_model not in pool:
+                pool.insert(0, env_model)
+            elif env_model:
+                pool = [env_model] + [m for m in pool if m != env_model]
+            _MODEL_POOL = pool
+            return _MODEL_POOL
     except requests.RequestException:
         pass
 
-    _RESOLVED_MODEL = fallback_candidates[0]
-    return _RESOLVED_MODEL
+    _MODEL_POOL = ([env_model] if env_model else []) + [m for m in fallback if m != env_model]
+    return _MODEL_POOL
 
 
-def classify_with_gemini(candidate: dict[str, str], notes: list[str]) -> dict[str, Any] | None:
-    """Use Gemini API to evaluate relevance, extract 9-column fields, and enforce exp cap."""
+def validate_classified_item(parsed: dict[str, Any]) -> dict[str, Any] | None:
+    """Apply strict 3-4 years cap and India target-location post-filtering."""
+    min_years = parsed.get("min_years")
+    if isinstance(min_years, (int, float)) and min_years >= 5:
+        return None
+    if not parsed.get("relevant") or parsed.get("match_level") == "Exclude":
+        return None
+    if isinstance(min_years, (int, float)) and min_years == 4:
+        parsed["match_level"] = "Stretch Match"
+    if not is_target_india_location(parsed.get("location", "")):
+        return None
+    return parsed
+
+
+def classify_batch_with_gemini(
+    batch: list[dict[str, str]], notes: list[str]
+) -> dict[int, dict[str, Any]]:
+    """Classify up to BATCH_SIZE job candidates in a single Gemini request with model rotation."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY environment variable is required.")
 
-    model = resolve_gemini_model(api_key)
-    endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    req_headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
+    indexed = [{"idx": i, **cand} for i, cand in enumerate(batch)]
+    prompt = f"""Evaluate each job posting below for an SAP BTP Integration Suite / SAP CPI consultant with ~3 years of experience in India.
 
-    prompt = f"""Evaluate this job posting for an SAP BTP Integration Suite / SAP CPI consultant with ~3 years of experience in India.
-
-Return ONLY valid JSON with these exact keys:
-{{
-  "relevant": true/false,
-  "company": "string",
-  "role_title": "string",
-  "location": "string",
-  "work_mode": "Remote / WFH | Hybrid | Office / On-site | Not specified.",
-  "employment_type": "Full-time | Contract | Not specified.",
-  "required_experience": "exact experience string or 'Not specified (check seniority)'",
-  "min_years": number or null,
-  "key_skills": "comma-separated relevant SAP integration skills",
-  "posted_date": "string or 'Not specified.'",
-  "shift_salary": "shift and/or salary if stated, else 'Not specified.'",
-  "match_level": "Strong Match | Suitable Match | Stretch Match | Exclude",
-  "reason": "short 1-line note"
-}}
+Return ONLY a valid JSON array with one object per input item (matching its "idx"):
+[
+  {{
+    "idx": 0,
+    "relevant": true/false,
+    "company": "string",
+    "role_title": "string",
+    "location": "string",
+    "work_mode": "Remote / WFH | Hybrid | Office / On-site | Not specified.",
+    "employment_type": "Full-time | Contract | Not specified.",
+    "required_experience": "exact experience string or 'Not specified (check seniority)'",
+    "min_years": number or null,
+    "key_skills": "comma-separated relevant SAP integration skills",
+    "posted_date": "string or 'Not specified.'",
+    "shift_salary": "shift and/or salary if stated, else 'Not specified.'",
+    "match_level": "Strong Match | Suitable Match | Stretch Match | Exclude",
+    "reason": "short 1-line note"
+  }}
+]
 
 Rules:
 - Target skills: SAP BTP Integration Suite (prioritize), SAP CPI / Cloud Integration, SAP Cloud Platform Integration, SAP PI/PO to CPI Migration, SAP CPI Neo to Cloud Foundry Migration, SAP CPI and API Management, SAP B2B / EDI / TPM, SAP Event Mesh, SAP Enterprise Integration, SAP Integration Development / Support.
@@ -370,60 +535,67 @@ Rules:
   - Suitable Match = aligned SAP integration role or unspecified experience Consultant-level role.
 - Do NOT filter out by salary or shift. Mark unavailable fields as "Not specified.".
 
-Candidate input:
-{json.dumps(candidate, ensure_ascii=False)}
+Candidates:
+{json.dumps(indexed, ensure_ascii=False)}
 """
 
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
     }
+    req_headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
 
-    last_err = "Unknown error"
-    for attempt, delay in enumerate((0, 5, 15), start=1):
-        if delay:
-            time.sleep(delay)
-        try:
-            time.sleep(GEMINI_PACE_SECONDS)
-            resp = requests.post(endpoint, headers=req_headers, json=payload, timeout=GEMINI_TIMEOUT)
-            if resp.status_code in (429, 503) and attempt < 3:
-                last_err = f"HTTP {resp.status_code} ({model})"
-                continue
-            resp.raise_for_status()
-            data = resp.json()
-            raw = data["candidates"][0]["content"]["parts"][0]["text"]
-            parsed = json.loads(raw)
-            break
-        except (requests.Timeout, requests.ConnectionError) as exc:
-            last_err = sanitize_error(str(exc))
-            if attempt < 3:
-                continue
-            notes.append(f"Gemini classification skipped for {candidate.get('role_title')}: {last_err}")
-            return None
-        except (requests.RequestException, KeyError, IndexError, json.JSONDecodeError) as exc:
-            err_detail = sanitize_error(str(exc))
-            if isinstance(exc, requests.HTTPError) and exc.response is not None:
-                err_detail = f"HTTP {exc.response.status_code} ({model})"
-            notes.append(f"Gemini classification skipped for {candidate.get('role_title')}: {err_detail}")
-            return None
-    else:
-        notes.append(f"Gemini classification skipped for {candidate.get('role_title')}: {last_err}")
-        return None
+    models = resolve_gemini_models(api_key)
+    last_err = "No active Gemini model succeeded"
 
-    min_years = parsed.get("min_years")
-    if isinstance(min_years, (int, float)) and min_years >= 5:
-        return None
-    if not parsed.get("relevant") or parsed.get("match_level") == "Exclude":
-        return None
-    if isinstance(min_years, (int, float)) and min_years == 4:
-        parsed["match_level"] = "Stretch Match"
-    if not is_target_india_location(parsed.get("location", "")):
-        return None
-    return parsed
+    for model in models[:4]:
+        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        for attempt, delay in enumerate((0, 4), start=1):
+            if delay:
+                time.sleep(delay)
+            try:
+                time.sleep(GEMINI_PACE_SECONDS)
+                resp = requests.post(endpoint, headers=req_headers, json=payload, timeout=GEMINI_TIMEOUT)
+                if resp.status_code in (429, 503):
+                    last_err = f"HTTP {resp.status_code} ({model})"
+                    if attempt < 2:
+                        continue
+                    break
+                resp.raise_for_status()
+                data = resp.json()
+                raw = data["candidates"][0]["content"]["parts"][0]["text"]
+                parsed_list = json.loads(raw)
+                if not isinstance(parsed_list, list):
+                    last_err = f"Unexpected non-list JSON ({model})"
+                    break
+                results: dict[int, dict[str, Any]] = {}
+                for item in parsed_list:
+                    if not isinstance(item, dict):
+                        continue
+                    idx = item.get("idx")
+                    if isinstance(idx, int) and 0 <= idx < len(batch):
+                        valid = validate_classified_item(item)
+                        if valid:
+                            results[idx] = valid
+                return results
+            except (requests.Timeout, requests.ConnectionError) as exc:
+                last_err = sanitize_error(str(exc))
+                if attempt < 2:
+                    continue
+                break
+            except (requests.RequestException, KeyError, IndexError, json.JSONDecodeError) as exc:
+                last_err = sanitize_error(str(exc))
+                if isinstance(exc, requests.HTTPError) and exc.response is not None:
+                    last_err = f"HTTP {exc.response.status_code} ({model})"
+                break
+
+    titles = ", ".join(c.get("role_title", "")[:40] for c in batch)
+    notes.append(f"Gemini batch classification skipped ({len(batch)} items: {titles}): {last_err}")
+    return {}
 
 
-def update_dashboard_html(rows: list[dict[str, str]]) -> None:
-    """Sync INITIAL_JOBS inside job_dashboard.html and write index.html for GitHub Pages."""
+def update_dashboard_html(rows: list[dict[str, str]], new_count: int) -> None:
+    """Sync INITIAL_JOBS and LAST_UPDATED inside job_dashboard.html and write index.html."""
     if not DASHBOARD_PATH.exists():
         return
 
@@ -460,9 +632,10 @@ def update_dashboard_html(rows: list[dict[str, str]]) -> None:
         raise RuntimeError("Could not locate INITIAL_JOBS block in job_dashboard.html")
 
     ist_now = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d %H:%M IST")
+    run_note = f"{new_count} new added" if new_count > 0 else "No new jobs found"
     updated_html = re.sub(
         r'const LAST_UPDATED = ".*?";',
-        f'const LAST_UPDATED = "{ist_now}";',
+        f'const LAST_UPDATED = "{ist_now} · {run_note}";',
         updated_html,
         count=1,
     )
@@ -532,61 +705,80 @@ def build_daily_report(
 
 
 def main() -> int:
-    """Run cloud job discovery, Gemini filtering, persistence, and report generation."""
+    """Run multi-portal cloud job discovery, Gemini batch filtering, persistence, and report generation."""
     today_str = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
     notes: list[str] = []
 
     existing_rows, seen_urls, seen_keys = load_existing_tracker()
-    candidates = fetch_deloitte_south_asia(notes, seen_urls) + fetch_serper_jobs(notes)
 
-    new_rows: list[dict[str, str]] = []
-    for cand in candidates:
+    raw_candidates: list[dict[str, str]] = []
+    for portal_cfg in RMK_PORTALS:
+        raw_candidates.extend(fetch_rmk_portal(portal_cfg, notes, seen_urls))
+    for sr_cfg in SMARTRECRUITERS_PORTALS:
+        raw_candidates.extend(fetch_smartrecruiters_portal(sr_cfg, notes, seen_urls))
+    raw_candidates.extend(fetch_serper_jobs(notes))
+
+    # Deduplicate before sending to Gemini
+    candidates: list[dict[str, str]] = []
+    pending_urls: set[str] = set()
+    pending_keys: set[tuple[str, str, str]] = set()
+    for cand in raw_candidates:
         url = cand["apply_link"].strip().rstrip("/")
-        if url in seen_urls:
+        if not url or url in seen_urls or url in pending_urls:
             continue
         prelim_key = dedup_key(cand["company"], cand["role_title"], cand["location"])
-        if prelim_key in seen_keys:
+        if prelim_key in seen_keys or prelim_key in pending_keys:
             continue
+        pending_urls.add(url)
+        pending_keys.add(prelim_key)
+        candidates.append(cand)
 
-        classified = classify_with_gemini(cand, notes)
-        if not classified:
-            continue
+    new_rows: list[dict[str, str]] = []
+    for start in range(0, len(candidates), BATCH_SIZE):
+        batch = candidates[start : start + BATCH_SIZE]
+        classified_map = classify_batch_with_gemini(batch, notes)
+        for idx, cand in enumerate(batch):
+            classified = classified_map.get(idx)
+            if not classified:
+                continue
 
-        final_key = dedup_key(
-            classified.get("company", cand["company"]),
-            classified.get("role_title", cand["role_title"]),
-            classified.get("location", cand["location"]),
-        )
-        if final_key in seen_keys:
-            continue
+            url = cand["apply_link"].strip().rstrip("/")
+            final_key = dedup_key(
+                classified.get("company", cand["company"]),
+                classified.get("role_title", cand["role_title"]),
+                classified.get("location", cand["location"]),
+            )
+            if url in seen_urls or final_key in seen_keys:
+                continue
 
-        row = {
-            "Date_Found": today_str,
-            "Company": classified.get("company") or cand["company"],
-            "Role_Title": classified.get("role_title") or cand["role_title"],
-            "Location": classified.get("location") or cand["location"],
-            "Work_Mode": classified.get("work_mode") or "Not specified.",
-            "Employment_Type": classified.get("employment_type") or "Not specified.",
-            "Required_Experience": classified.get("required_experience") or "Not specified (check seniority)",
-            "Key_Skills": classified.get("key_skills") or "SAP BTP Integration Suite",
-            "Posted_Date": classified.get("posted_date") or cand["posted_date"] or "Not specified.",
-            "Match_Level": classified.get("match_level") or "Suitable Match",
-            "Shift_Salary": classified.get("shift_salary") or "Not specified.",
-            "Source_Portal": cand["source_portal"],
-            "Apply_Link": url,
-            "Status": "Shortlisted",
-            "Applied_Date": "",
-            "Recruiter_Contact": "",
-            "Next_Follow_Up": "",
-            "Notes": classified.get("reason") or "",
-        }
-        new_rows.append(row)
-        seen_urls.add(url)
-        seen_keys.add(final_key)
+            emp_type = classified.get("employment_type") or cand.get("employment_type") or "Not specified."
+            row = {
+                "Date_Found": today_str,
+                "Company": classified.get("company") or cand["company"],
+                "Role_Title": classified.get("role_title") or cand["role_title"],
+                "Location": classified.get("location") or cand["location"],
+                "Work_Mode": classified.get("work_mode") or "Not specified.",
+                "Employment_Type": emp_type,
+                "Required_Experience": classified.get("required_experience") or "Not specified (check seniority)",
+                "Key_Skills": classified.get("key_skills") or "SAP BTP Integration Suite",
+                "Posted_Date": classified.get("posted_date") or cand["posted_date"] or "Not specified.",
+                "Match_Level": classified.get("match_level") or "Suitable Match",
+                "Shift_Salary": classified.get("shift_salary") or "Not specified.",
+                "Source_Portal": cand["source_portal"],
+                "Apply_Link": url,
+                "Status": "Shortlisted",
+                "Applied_Date": "",
+                "Recruiter_Contact": "",
+                "Next_Follow_Up": "",
+                "Notes": classified.get("reason") or "",
+            }
+            new_rows.append(row)
+            seen_urls.add(url)
+            seen_keys.add(final_key)
 
     combined = new_rows + existing_rows
     write_tracker_csv(combined)
-    update_dashboard_html(combined)
+    update_dashboard_html(combined, len(new_rows))
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     report_md = build_daily_report(today_str, new_rows, notes)
