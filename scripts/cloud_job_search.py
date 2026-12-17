@@ -459,6 +459,14 @@ def update_dashboard_html(rows: list[dict[str, str]]) -> None:
     if count == 0:
         raise RuntimeError("Could not locate INITIAL_JOBS block in job_dashboard.html")
 
+    ist_now = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d %H:%M IST")
+    updated_html = re.sub(
+        r'const LAST_UPDATED = ".*?";',
+        f'const LAST_UPDATED = "{ist_now}";',
+        updated_html,
+        count=1,
+    )
+
     DASHBOARD_PATH.write_text(updated_html, encoding="utf-8")
     INDEX_PATH.write_text(updated_html, encoding="utf-8")
 
