@@ -92,13 +92,21 @@ SENIOR_TITLE_RE = re.compile(
     re.I,
 )
 INTEGRATION_TOKEN_RE = re.compile(
-    r"\b(cpi|integration|btp|api management|edi|tpm|event mesh|pi/po|pi po|xi/pi|boomi|mulesoft)\b",
+    r"\b(sap\s+cpi|cpi|cloud integration|cloud platform integration|integration suite|pi/po|pi po|po/pi|xi/pi|iflow|api management|event mesh|b2b|edi|tpm|trading partner management)\b",
     re.I,
 )
 NON_INTEGRATION_TITLE_RE = re.compile(
-    r"\b(sap\s+(?:basis|abap|hcm|pm|fiori|ui5|capm|sd|mm|fico|pp|qm|ewm|gts|mdg|bw|sac)|others)\b",
+    r"\b(sap\s+(?:basis|abap|hcm|pm|fiori|ui5|capm|sd|mm|fico|pp|qm|ewm|gts|mdg|bw|sac|bpa|fsm|fsa|work\s*zone)|workzone|build process automation|s/4\s*hana\s+functional|functional\s+consultant|others)\b",
     re.I,
 )
+EXPIRED_JOB_RE = re.compile(
+    r"(job\s+(?:is\s+)?(?:no\s+longer\s+available|expired|closed|not\s+found|filled|removed)"
+    r"|no\s+longer\s+accepting\s+applications"
+    r"|position\s+has\s+been\s+filled"
+    r"|page\s+not\s+found|404\s+not\s+found)",
+    re.I,
+)
+DIRECT_AUDIT_PORTALS = ("deloitte", "ey.com", "yash.com", "smartrecruiters.com")
 MIN_5PLUS_YRS_RE = re.compile(
     r"\b(?:minimum(?:\s+of)?\s+|min\.?\s+)?(?:[5-9]|1\d)\s*(?:\+|[-–to]+\s*(?:[6-9]|1\d|2\d))\s*years?\b",
     re.I,
@@ -157,8 +165,15 @@ def sanitize_error(message: str) -> str:
     return cleaned
 
 
+def is_listing_expired(text: str) -> bool:
+    """Detect whether a fetched job page indicates the vacancy is closed or expired."""
+    return bool(EXPIRED_JOB_RE.search((text or "")[:8000]))
+
+
 def should_pre_exclude(title: str, raw_text: str) -> bool:
-    """Drop obvious senior/management or unrelated SAP module listings before calling Gemini."""
+    """Drop expired, senior/management, or non-Integration-Suite listings before calling Gemini."""
+    if is_listing_expired(raw_text):
+        return True
     if SENIOR_TITLE_RE.search(title or ""):
         return True
     if NON_INTEGRATION_TITLE_RE.search(title or "") and not INTEGRATION_TOKEN_RE.search(title or ""):
@@ -169,6 +184,50 @@ def should_pre_exclude(title: str, raw_text: str) -> bool:
     if MIN_5PLUS_YRS_RE.search(raw_text or ""):
         return True
     return False
+
+
+def prune_expired_and_non_cpi(
+    rows: list[dict[str, str]], notes: list[str]
+) -> tuple[list[dict[str, str]], set[str], set[tuple[str, str, str]]]:
+    """Verify direct-portal tracker links are still active and core Integration Suite / CPI."""
+    kept: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+    seen_keys: set[tuple[str, str, str]] = set()
+    pruned_count = 0
+
+    for row in rows:
+        url = (row.get("Apply_Link") or "").strip().rstrip("/")
+        title = row.get("Role_Title", "")
+        if url and any(host in url.lower() for host in DIRECT_AUDIT_PORTALS):
+            try:
+                resp = requests.get(url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
+                if resp.status_code == 404:
+                    pruned_count += 1
+                    continue
+                if resp.ok:
+                    text = strip_html(resp.text)
+                    if is_listing_expired(text) or (
+                        len(text) > 500 and not INTEGRATION_TOKEN_RE.search(f"{title} {text}")
+                    ):
+                        pruned_count += 1
+                        continue
+            except requests.RequestException:
+                pass
+
+        kept.append(row)
+        if url:
+            seen_urls.add(url)
+        seen_keys.add(
+            dedup_key(
+                row.get("Company", ""),
+                title,
+                row.get("Location", ""),
+            )
+        )
+
+    if pruned_count:
+        notes.append(f"Pruned {pruned_count} expired or non-CPI direct-portal row(s).")
+    return kept, seen_urls, seen_keys
 
 
 def strip_html(html_text: str) -> str:
@@ -524,15 +583,16 @@ Return ONLY a valid JSON array with one object per input item (matching its "idx
 ]
 
 Rules:
-- Target skills: SAP BTP Integration Suite (prioritize), SAP CPI / Cloud Integration, SAP Cloud Platform Integration, SAP PI/PO to CPI Migration, SAP CPI Neo to Cloud Foundry Migration, SAP CPI and API Management, SAP B2B / EDI / TPM, SAP Event Mesh, SAP Enterprise Integration, SAP Integration Development / Support.
+- Target skills (STRICT core scope): Must be core SAP BTP Integration Suite / SAP CPI / Cloud Integration / PI-PO to CPI Migration / API Management / B2B-EDI-TPM / Event Mesh.
+- Exclude non-core / all-rounder roles: If the role is primarily S/4HANA functional consulting, all-rounder SAP functional/technical support, or non-Integration-Suite BTP modules (SAP Build Process Automation / BPA, Work Zone, FSM, Basis, ABAP, FI/CO/SD/MM), set relevant=false and match_level="Exclude".
 - Employment type: Full-time and Contract only.
 - Target locations: Hyderabad, Bengaluru, Pune, Chennai, Mumbai, or Remote India. If outside India or only non-target cities, set relevant=false.
-- Experience rule (strict 3-4 years cap):
-  - Prioritize ~3 years (1-3, 2-4, 2-5, 3-5).
+- Experience rule (preferred <= 3 years; 4 years displayed as Stretch Match):
+  - Prioritize up to 3 years (1-3, 2-4, 2-5, 3-5, min <= 3).
   - If minimum required years >= 5 (e.g., 5+, 5-8, 6-9, 7+, 8+ years), set match_level="Exclude" and relevant=false.
-  - If minimum required years == 4 (e.g., 4+, 4-6 years), set match_level="Stretch Match".
-  - Strong Match = direct SAP BTP Integration Suite or CPI role accepting ~3 yrs (min <= 3).
-  - Suitable Match = aligned SAP integration role or unspecified experience Consultant-level role.
+  - If minimum required years == 4 (e.g., 4+, 4-6 years), set match_level="Stretch Match" (displayed, not highly recommended).
+  - Strong Match = direct SAP BTP Integration Suite or CPI role accepting <= 3 yrs (min <= 3).
+  - Suitable Match = aligned SAP CPI / Integration Suite role with unspecified experience (Consultant-level, not Senior/Lead).
 - Do NOT filter out by salary or shift. Mark unavailable fields as "Not specified.".
 
 Candidates:
@@ -710,6 +770,7 @@ def main() -> int:
     notes: list[str] = []
 
     existing_rows, seen_urls, seen_keys = load_existing_tracker()
+    existing_rows, seen_urls, seen_keys = prune_expired_and_non_cpi(existing_rows, notes)
 
     raw_candidates: list[dict[str, str]] = []
     for portal_cfg in RMK_PORTALS:
