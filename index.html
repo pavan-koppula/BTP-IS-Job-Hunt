@@ -424,136 +424,44 @@
   <div class="toast" id="toast">Copied!</div>
 
   <script>
-    const LAST_UPDATED = "Cleared for fresh scan";
+    const LAST_UPDATED = "2026-12-19 20:48 IST · 2 new added";
 
-    const INITIAL_JOBS = [];
-
-    const MATCH_ORDER = { "Strong Match": 0, "Suitable Match": 1, "Stretch Match": 2 };
-    const STATUS_ORDER = { "Interviewing": 0, "Applied": 1, "Open": 2, "Skipped": 3 };
-    function locRank(loc) {
-      const l = (loc || "").toLowerCase();
-      if (l.includes("hyderabad")) return 0;
-      if (l.includes("remote")) return 1;
-      if (l.includes("bengaluru") || l.includes("bangalore") || l.includes("pune") || l.includes("chennai")) return 2;
-      if (l.includes("mumbai")) return 4;
-      return 3;
-    }
-
-    const _savedJobs = JSON.parse(localStorage.getItem("sap_btp_jobs_v7") || "null");
-    let jobs = Array.isArray(_savedJobs)
-      ? [
-          ...INITIAL_JOBS.filter(j => !_savedJobs.some(s => s.Apply_Link === j.Apply_Link)),
-          ..._savedJobs
-        ]
-      : INITIAL_JOBS;
-    let viewMode = "grouped";
-    let activeCity = "";
-    let activeDrawerIdx = null;
-    const expandedCompanies = new Set();
-
-    function escHtml(v) {
-      return String(v || "").replace(/[&<>"']/g, c => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[c]));
-    }
-    function save() { localStorage.setItem("sap_btp_jobs_v7", JSON.stringify(jobs)); }
-
-    function applyTheme(theme) {
-      const isDark = theme !== "light";
-      document.documentElement.classList.toggle("dark", isDark);
-      document.getElementById("themeBtn").textContent = isDark ? "Light Mode" : "Dark Mode";
-      localStorage.setItem("sap_btp_theme", isDark ? "dark" : "light");
-    }
-    function toggleTheme() {
-      applyTheme(document.documentElement.classList.contains("dark") ? "light" : "dark");
-    }
-    applyTheme(localStorage.getItem("sap_btp_theme") || "dark");
-
-    function showToast(msg) {
-      const t = document.getElementById("toast");
-      t.textContent = msg;
-      t.style.display = "block";
-      setTimeout(() => { t.style.display = "none"; }, 2000);
-    }
-
-    function setViewMode(mode) {
-      viewMode = mode;
-      document.getElementById("groupBtn").classList.toggle("active-tab", mode === "grouped");
-      document.getElementById("flatBtn").classList.toggle("active-tab", mode === "flat");
-      document.getElementById("expandAllBtn").style.display = mode === "grouped" ? "inline-flex" : "none";
-      render();
-    }
-    function toggleCompany(company) {
-      if (expandedCompanies.has(company)) expandedCompanies.delete(company);
-      else expandedCompanies.add(company);
-      render();
-    }
-    function toggleAllGroups() {
-      const companies = [...new Set(getFilteredJobs().map(j => j.Company))];
-      if (expandedCompanies.size >= companies.length && companies.length > 0) expandedCompanies.clear();
-      else companies.forEach(c => expandedCompanies.add(c));
-      render();
-    }
-
-    function quickFilterCard(val) {
-      document.querySelectorAll(".stat").forEach(el => {
-        el.classList.toggle("active-card", el.dataset.filterCard === val);
-      });
-      if (val === "all") {
-        document.getElementById("matchFilter").value = "";
-        document.getElementById("statusFilter").value = "";
-      } else if (val === "Applied" || val === "Interviewing") {
-        document.getElementById("matchFilter").value = "";
-        document.getElementById("statusFilter").value = val;
-      } else {
-        document.getElementById("statusFilter").value = "";
-        document.getElementById("matchFilter").value = val;
+    const INITIAL_JOBS = [
+      {
+            "Date_Found": "2026-12-19",
+            "Company": "Deloitte India",
+            "Role_Title": "Consultant | SAP CPI | Mumbai | SAP | DSA SAP Accounts",
+            "Location": "Mumbai, IN",
+            "Work_Mode": "Not specified.",
+            "Employment_Type": "Full-time",
+            "Required_Experience": "Not specified (check seniority)",
+            "Key_Skills": "SAP Integration Suite, Cloud Integration, SAP CPI, OData, IDoc, Groovy Script",
+            "Posted_Date": "Dec 3, 2026",
+            "Match_Level": "Suitable Match",
+            "Shift_Salary": "Not specified.",
+            "Source_Portal": "Deloitte Careers",
+            "Apply_Link": "https://southasiacareers.deloitte.com/job/Mumbai-Consultant-SAP-CPI-Mumbai-SAP-DSA-SAP-Accounts/62076344",
+            "Status": "Open",
+            "Notes": "Consultant-level SAP CPI role fitting the candidate profile in a target location."
+      },
+      {
+            "Date_Found": "2026-12-19",
+            "Company": "Deloitte India",
+            "Role_Title": "Consultant | SAP BTP | Bengaluru | SAP | DSA Consumer & TMT",
+            "Location": "Bengaluru, IN",
+            "Work_Mode": "Not specified.",
+            "Employment_Type": "Full-time",
+            "Required_Experience": "Not specified (check seniority)",
+            "Key_Skills": "SAP BTP, Integration Suite, SAP API Management, SAP Cloud Integration, SAP Event Mesh",
+            "Posted_Date": "Dec 14, 2026",
+            "Match_Level": "Suitable Match",
+            "Shift_Salary": "Not specified.",
+            "Source_Portal": "Deloitte Careers",
+            "Apply_Link": "https://southasiacareers.deloitte.com/job/Bengaluru-Consultant-SAP-BTP-Bengaluru-SAP-DSA-Consumer-&-TMT/59903544",
+            "Status": "Open",
+            "Notes": "Consultant-level SAP BTP / Integration Suite role matching target experience level and location."
       }
-      render();
-    }
-    function toggleCity(city) {
-      activeCity = activeCity === city ? "" : city;
-      render();
-    }
-    function resetFilters() {
-      document.getElementById("searchBox").value = "";
-      document.getElementById("matchFilter").value = "";
-      document.getElementById("statusFilter").value = "";
-      document.getElementById("portalFilter").value = "";
-      document.getElementById("sortSelect").value = "priority";
-      activeCity = "";
-      quickFilterCard("all");
-    }
-
-    function matchBadge(level) {
-      if (level === "Strong Match") return `<span class="badge fit-strong">${escHtml(level)}</span>`;
-      if (level === "Suitable Match") return `<span class="badge fit-suitable">${escHtml(level)}</span>`;
-      return `<span class="badge fit-stretch">${escHtml(level)}</span>`;
-    }
-    function updateStatus(idx, val) {
-      jobs[idx].Status = val;
-      save();
-      render();
-    }
-
-    function populatePortalDropdown() {
-      const sel = document.getElementById("portalFilter");
-      const cur = sel.value;
-      const portals = [...new Set(jobs.map(j => j.Source_Portal).filter(Boolean))].sort();
-      sel.innerHTML = `<option value="">All Portals</option>` +
-        portals.map(p => `<option value="${escHtml(p)}">${escHtml(p)}</option>`).join("");
-      sel.value = cur;
-    }
-
-    function renderCityChips() {
-      const buckets = [
-        ["Hyderabad", l => l.includes("hyderabad")],
-        ["Remote", l => l.includes("remote") || l.includes("wfh")],
-        ["Bengaluru", l => l.includes("bengaluru") || l.includes("bangalore")],
-        ["Pune", l => l.includes("pune")],
-        ["Chennai", l => l.includes("chennai")],
-        ["Mumbai", l => l.includes("mumbai")]
-      ];
+];
       const host = document.getElementById("cityChips");
       host.innerHTML = buckets.map(([label, fn]) => {
         const count = jobs.filter(j => fn((j.Location || "").toLowerCase())).length;
