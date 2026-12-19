@@ -88,7 +88,7 @@ SMARTRECRUITERS_PORTALS = [
 ]
 
 SENIOR_TITLE_RE = re.compile(
-    r"\b(associate director|director|vice president|vp|partner|manager|assistant manager|sr\.?\s*manager|senior manager|principal)\b",
+    r"\b(associate director|director|vice president|vp|partner|manager|assistant manager|sr\.?\s*manager|senior manager|principal|lead\s+consultant|team\s+lead|tech\s+lead|\blead\b|architect)\b",
     re.I,
 )
 INTEGRATION_TOKEN_RE = re.compile(
@@ -141,21 +141,9 @@ def location_rank(location: str) -> int:
 
 
 def is_target_india_location(location: str) -> bool:
-    """Check whether location falls within Phase 1 India target cities/remote."""
+    """Check whether location is strictly Hyderabad or Bengaluru/Bangalore."""
     loc = (location or "").lower()
-    allowed = (
-        "hyderabad",
-        "bengaluru",
-        "bangalore",
-        "pune",
-        "chennai",
-        "mumbai",
-        "remote",
-        "india",
-        "work from home",
-        "pan india",
-    )
-    return any(token in loc for token in allowed)
+    return any(token in loc for token in ("hyderabad", "bengaluru", "bangalore"))
 
 
 def sanitize_error(message: str) -> str:
@@ -413,12 +401,12 @@ def fetch_serper_jobs(notes: list[str]) -> list[dict[str, str]]:
         return []
 
     queries = [
-        '("SAP BTP Integration Suite" OR "SAP CPI" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "Remote") (site:naukri.com OR site:in.indeed.com OR site:in.linkedin.com/jobs)',
-        '("SAP BTP Integration Suite" OR "SAP CPI" OR "SAP API Management" OR "SAP PI/PO to CPI" OR "SAP Event Mesh") India (site:foundit.in OR site:glassdoor.co.in OR site:instahyre.com OR site:hirist.tech OR site:cutshort.io)',
-        '("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Integration Developer" OR "SAP B2B") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "India") (site:myworkdayjobs.com OR site:boards.greenhouse.io OR site:jobs.lever.co OR site:jobs.smartrecruiters.com)',
-        '("SAP CPI" OR "SAP BTP Integration Suite") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "India") (site:jobs.sap.com OR site:accenture.com OR site:infosys.com OR site:capgemini.com OR site:tcs.com OR site:cognizant.com OR site:wipro.com OR site:hcltech.com OR site:techmahindra.com OR site:ltimindtree.com)',
-        '("SAP CPI" OR "SAP Integration Suite") India (site:siemens.com OR site:novartis.com OR site:se.com OR site:shell.com OR site:unilever.com OR site:pepsico.com OR site:abb.com OR site:honeywell.com OR site:eursap.eu OR site:redglobal.com)',
-        '("hiring" OR "looking for" OR "opening" OR "urgent requirement" OR "share your resume") ("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "Remote" OR "India") -"open to work" -"seeking" -"my resume" -"training" (site:linkedin.com/posts OR site:linkedin.com/feed/update)',
+        '("SAP BTP Integration Suite" OR "SAP CPI" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:naukri.com OR site:in.indeed.com OR site:in.linkedin.com/jobs)',
+        '("SAP BTP Integration Suite" OR "SAP CPI" OR "SAP API Management" OR "SAP PI/PO to CPI" OR "SAP Event Mesh") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:foundit.in OR site:instahyre.com OR site:hirist.tech OR site:cutshort.io)',
+        '("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Integration Developer" OR "SAP B2B") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:myworkdayjobs.com OR site:boards.greenhouse.io OR site:jobs.lever.co OR site:jobs.smartrecruiters.com)',
+        '("SAP CPI" OR "SAP BTP Integration Suite") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:jobs.sap.com OR site:accenture.com OR site:infosys.com OR site:capgemini.com OR site:tcs.com OR site:cognizant.com OR site:wipro.com OR site:hcltech.com OR site:techmahindra.com OR site:ltimindtree.com)',
+        '("SAP CPI" OR "SAP Integration Suite") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:siemens.com OR site:novartis.com OR site:se.com OR site:shell.com OR site:unilever.com OR site:pepsico.com OR site:abb.com OR site:honeywell.com OR site:eursap.eu OR site:redglobal.com)',
+        '("hiring" OR "looking for" OR "opening" OR "urgent requirement" OR "share your resume") ("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore") -"open to work" -"seeking" -"my resume" -"training" (site:linkedin.com/posts OR site:linkedin.com/feed/update)',
     ]
     candidates: list[dict[str, str]] = []
     seen: set[str] = set()
@@ -443,20 +431,24 @@ def fetch_serper_jobs(notes: list[str]) -> list[dict[str, str]]:
             link = (item.get("link") or "").strip().rstrip("/")
             if not link or link in seen:
                 continue
+            if re.search(r"(glassdoor\.co\.in/Job/.*-jobs-SRCH_|naukri\.com/.*-jobs-in-)", link, re.I):
+                continue
             seen.add(link)
             title = item.get("title", "")
             snippet = item.get("snippet", "")
-            if should_pre_exclude(title, snippet):
+            detail_text = "" if "google.com/goto" in link.lower() else fetch_job_snippet(link)
+            combined_text = f"{snippet} {detail_text}".strip()
+            if should_pre_exclude(title, combined_text):
                 continue
             candidates.append(
                 {
                     "company": "Not specified.",
                     "role_title": title,
-                    "location": "India",
+                    "location": "Hyderabad / Bengaluru",
                     "posted_date": item.get("date") or "Not specified.",
                     "source_portal": infer_portal(link),
                     "apply_link": link,
-                    "raw_text": snippet,
+                    "raw_text": combined_text[:3500],
                 }
             )
     return candidates
@@ -553,6 +545,8 @@ def validate_classified_item(parsed: dict[str, Any]) -> dict[str, Any] | None:
     if not parsed.get("relevant") or parsed.get("match_level") == "Exclude":
         return None
     role_title = parsed.get("role_title") or ""
+    if SENIOR_TITLE_RE.search(role_title):
+        return None
     if re.search(r"\b(s/4\s*hana|s4\s*hana|s4hana)\b", role_title, re.I) and not INTEGRATION_TOKEN_RE.search(role_title):
         return None
     if isinstance(min_years, (int, float)) and 4 <= min_years < 5:
@@ -597,15 +591,15 @@ Rules:
 - Target skills (STRICT core scope): Must be core SAP BTP Integration Suite / SAP CPI / Cloud Integration / PI-PO to CPI Migration / API Management / B2B-EDI-TPM / Event Mesh.
 - STRICT Primary Role Requirement: SAP BTP Integration Suite / SAP CPI MUST be the PRIMARY skill and core responsibility (70%+ of the role). If SAP S/4HANA (functional, ABAP, Basis, or general S/4HANA consulting) is the main skill and Integration Suite / CPI is only a secondary or minor part, set relevant=false and match_level="Exclude".
 - Exclude non-core / all-rounder roles: If the role is primarily S/4HANA functional consulting, all-rounder SAP functional/technical support, or non-Integration-Suite BTP modules (SAP Build Process Automation / BPA, Work Zone, FSM, Basis, ABAP, FI/CO/SD/MM), set relevant=false and match_level="Exclude".
-- Exclude search-directory / aggregator list pages (e.g., "96 Consultant SAP CPI jobs in Bangalore") and candidate "open to work" / training promo posts — only include actual single job openings or recruiter hiring posts.
+- Exclude senior/leadership roles (Lead, Manager, Architect, Principal, Director) and search-directory list pages (e.g., "96 Consultant SAP CPI jobs") or candidate "open to work" posts.
 - Employment type: Full-time and Contract only.
-- Target locations: Hyderabad, Bengaluru, Pune, Chennai, Mumbai, or Remote India. If outside India or only non-target cities, set relevant=false.
-- Experience rule (preferred <= 3 years; 4 years displayed as Stretch Match):
-  - Prioritize up to 3 years (1-3, 2-4, 2-5, 3-5, min <= 3).
-  - If minimum required years >= 5 (e.g., 5+, 5-8, 6-9, 7+, 8+ years), set match_level="Exclude" and relevant=false.
-  - If minimum required years == 4 (e.g., 4+, 4-6 years), set match_level="Stretch Match" (displayed, not highly recommended).
-  - Strong Match = direct SAP BTP Integration Suite or CPI role accepting <= 3 yrs (min <= 3).
-  - Suitable Match = aligned SAP CPI / Integration Suite role with unspecified experience (Consultant-level, not Senior/Lead).
+- Target locations (STRICT): ONLY Hyderabad or Bengaluru/Bangalore. If the role is only for Pune, Chennai, Mumbai, or outside India, set relevant=false and match_level="Exclude".
+- Experience rule (strictly prioritize 2-3 years; 4 years optional at last; >= 5 years excluded):
+  - Prioritize 2-3 years (1-3, 2-3, 2-4, 2-5, 3-5, min <= 3).
+  - If minimum required years >= 5 (e.g., 5+, 5-7, 5-8, 6-9, 7+, 8+ years), set match_level="Exclude" and relevant=false.
+  - If minimum required years == 4 (e.g., 4+, 4-6 years), set match_level="Stretch Match" (optional, lowest priority).
+  - Strong Match = direct SAP BTP Integration Suite or CPI role accepting 2-3 yrs (min <= 3).
+  - Suitable Match = aligned SAP CPI / Integration Suite role with unspecified experience (Consultant/Developer-level, not Lead/Senior/Manager).
 - Do NOT filter out by salary or shift. Mark unavailable fields as "Not specified.".
 
 Candidates:
