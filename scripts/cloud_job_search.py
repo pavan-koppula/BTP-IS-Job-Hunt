@@ -96,7 +96,7 @@ INTEGRATION_TOKEN_RE = re.compile(
     re.I,
 )
 NON_INTEGRATION_TITLE_RE = re.compile(
-    r"\b(sap\s+(?:basis|abap|hcm|pm|fiori|ui5|capm|sd|mm|fico|pp|qm|ewm|gts|mdg|bw|sac|bpa|fsm|fsa|work\s*zone)|workzone|build process automation|s/4\s*hana\s+functional|functional\s+consultant|others)\b",
+    r"\b(sap\s+(?:basis|abap|hcm|pm|fiori|ui5|capm|sd|mm|fico|pp|qm|ewm|gts|mdg|bw|sac|bpa|fsm|fsa|work\s*zone)|workzone|build process automation|s/4\s*hana|s4\s*hana|s4hana|functional\s+consultant|others)\b",
     re.I,
 )
 EXPIRED_JOB_RE = re.compile(
@@ -108,7 +108,7 @@ EXPIRED_JOB_RE = re.compile(
 )
 DIRECT_AUDIT_PORTALS = ("deloitte", "ey.com", "yash.com", "smartrecruiters.com")
 MIN_5PLUS_YRS_RE = re.compile(
-    r"\b(?:minimum(?:\s+of)?\s+|min\.?\s+)?(?:[5-9]|1\d)\s*(?:\+|[-–to]+\s*(?:[6-9]|1\d|2\d))\s*years?\b",
+    r"\b(?:minimum(?:\s+of)?\s+|min\.?\s+)?(?:[5-9]|1\d)\s*(?:\+|[-–to]+\s*(?:[6-9]|1\d|2\d))?\s*(?:years?|yrs?)\b",
     re.I,
 )
 
@@ -418,6 +418,7 @@ def fetch_serper_jobs(notes: list[str]) -> list[dict[str, str]]:
         '("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Integration Developer" OR "SAP B2B") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "India") (site:myworkdayjobs.com OR site:boards.greenhouse.io OR site:jobs.lever.co OR site:jobs.smartrecruiters.com)',
         '("SAP CPI" OR "SAP BTP Integration Suite") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "India") (site:jobs.sap.com OR site:accenture.com OR site:infosys.com OR site:capgemini.com OR site:tcs.com OR site:cognizant.com OR site:wipro.com OR site:hcltech.com OR site:techmahindra.com OR site:ltimindtree.com)',
         '("SAP CPI" OR "SAP Integration Suite") India (site:siemens.com OR site:novartis.com OR site:se.com OR site:shell.com OR site:unilever.com OR site:pepsico.com OR site:abb.com OR site:honeywell.com OR site:eursap.eu OR site:redglobal.com)',
+        '("hiring" OR "looking for" OR "opening" OR "urgent requirement" OR "share your resume") ("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "Remote" OR "India") (site:linkedin.com/posts OR site:linkedin.com/feed/update)',
     ]
     candidates: list[dict[str, str]] = []
     seen: set[str] = set()
@@ -464,6 +465,8 @@ def infer_portal(url: str) -> str:
     lower = url.lower()
     mapping = [
         ("naukri.com", "Naukri"),
+        ("linkedin.com/posts", "LinkedIn Post"),
+        ("linkedin.com/feed/update", "LinkedIn Post"),
         ("linkedin.com", "LinkedIn"),
         ("indeed.com", "Indeed India"),
         ("glassdoor.", "Glassdoor"),
@@ -538,11 +541,17 @@ def resolve_gemini_models(api_key: str) -> list[str]:
 
 
 def validate_classified_item(parsed: dict[str, Any]) -> dict[str, Any] | None:
-    """Apply strict 3-4 years cap and India target-location post-filtering."""
+    """Apply strict <= 4 years cap and India target-location post-filtering."""
     min_years = parsed.get("min_years")
+    req_exp = parsed.get("required_experience") or ""
     if isinstance(min_years, (int, float)) and min_years >= 5:
         return None
+    if MIN_5PLUS_YRS_RE.search(req_exp):
+        return None
     if not parsed.get("relevant") or parsed.get("match_level") == "Exclude":
+        return None
+    role_title = parsed.get("role_title") or ""
+    if re.search(r"\b(s/4\s*hana|s4\s*hana|s4hana)\b", role_title, re.I) and not INTEGRATION_TOKEN_RE.search(role_title):
         return None
     if isinstance(min_years, (int, float)) and min_years == 4:
         parsed["match_level"] = "Stretch Match"
@@ -584,6 +593,7 @@ Return ONLY a valid JSON array with one object per input item (matching its "idx
 
 Rules:
 - Target skills (STRICT core scope): Must be core SAP BTP Integration Suite / SAP CPI / Cloud Integration / PI-PO to CPI Migration / API Management / B2B-EDI-TPM / Event Mesh.
+- STRICT Primary Role Requirement: SAP BTP Integration Suite / SAP CPI MUST be the PRIMARY skill and core responsibility (70%+ of the role). If SAP S/4HANA (functional, ABAP, Basis, or general S/4HANA consulting) is the main skill and Integration Suite / CPI is only a secondary or minor part, set relevant=false and match_level="Exclude".
 - Exclude non-core / all-rounder roles: If the role is primarily S/4HANA functional consulting, all-rounder SAP functional/technical support, or non-Integration-Suite BTP modules (SAP Build Process Automation / BPA, Work Zone, FSM, Basis, ABAP, FI/CO/SD/MM), set relevant=false and match_level="Exclude".
 - Employment type: Full-time and Contract only.
 - Target locations: Hyderabad, Bengaluru, Pune, Chennai, Mumbai, or Remote India. If outside India or only non-target cities, set relevant=false.
@@ -674,7 +684,7 @@ def update_dashboard_html(rows: list[dict[str, str]], new_count: int) -> None:
             "Shift_Salary": r.get("Shift_Salary", "Not specified."),
             "Source_Portal": r.get("Source_Portal", ""),
             "Apply_Link": r.get("Apply_Link", ""),
-            "Status": r.get("Status", "Shortlisted"),
+            "Status": r.get("Status", "Open"),
             "Notes": r.get("Notes", ""),
         }
         for r in rows
@@ -827,7 +837,7 @@ def main() -> int:
                 "Shift_Salary": classified.get("shift_salary") or "Not specified.",
                 "Source_Portal": cand["source_portal"],
                 "Apply_Link": url,
-                "Status": "Shortlisted",
+                "Status": "Open",
                 "Applied_Date": "",
                 "Recruiter_Contact": "",
                 "Next_Follow_Up": "",
