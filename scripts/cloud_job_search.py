@@ -108,7 +108,7 @@ EXPIRED_JOB_RE = re.compile(
 )
 DIRECT_AUDIT_PORTALS = ("deloitte", "ey.com", "yash.com", "smartrecruiters.com")
 MIN_5PLUS_YRS_RE = re.compile(
-    r"\b(?:minimum(?:\s+of)?\s+|min\.?\s+)?(?:[5-9]|1\d)\s*(?:\+|[-–to]+\s*(?:[6-9]|1\d|2\d))?\s*(?:years?|yrs?)\b",
+    r"\b(?:minimum(?:\s+of)?\s+|min\.?\s+)?(?:[5-9]|1\d)\s*(?:\+|[-–to\s]+\s*(?:[6-9]|1\d|2\d))?\s*(?:years?|yrs?)\+?\b",
     re.I,
 )
 
@@ -418,7 +418,7 @@ def fetch_serper_jobs(notes: list[str]) -> list[dict[str, str]]:
         '("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Integration Developer" OR "SAP B2B") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "India") (site:myworkdayjobs.com OR site:boards.greenhouse.io OR site:jobs.lever.co OR site:jobs.smartrecruiters.com)',
         '("SAP CPI" OR "SAP BTP Integration Suite") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "India") (site:jobs.sap.com OR site:accenture.com OR site:infosys.com OR site:capgemini.com OR site:tcs.com OR site:cognizant.com OR site:wipro.com OR site:hcltech.com OR site:techmahindra.com OR site:ltimindtree.com)',
         '("SAP CPI" OR "SAP Integration Suite") India (site:siemens.com OR site:novartis.com OR site:se.com OR site:shell.com OR site:unilever.com OR site:pepsico.com OR site:abb.com OR site:honeywell.com OR site:eursap.eu OR site:redglobal.com)',
-        '("hiring" OR "looking for" OR "opening" OR "urgent requirement" OR "share your resume") ("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "Remote" OR "India") (site:linkedin.com/posts OR site:linkedin.com/feed/update)',
+        '("hiring" OR "looking for" OR "opening" OR "urgent requirement" OR "share your resume") ("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Pune" OR "Chennai" OR "Remote" OR "India") -"open to work" -"seeking" -"my resume" -"training" (site:linkedin.com/posts OR site:linkedin.com/feed/update)',
     ]
     candidates: list[dict[str, str]] = []
     seen: set[str] = set()
@@ -435,6 +435,8 @@ def fetch_serper_jobs(notes: list[str]) -> list[dict[str, str]]:
             data = resp.json()
         except requests.RequestException as exc:
             notes.append(f"Serper web search error: {sanitize_error(str(exc))}")
+            if isinstance(exc, requests.HTTPError) and exc.response is not None and exc.response.status_code in (401, 402, 403):
+                break
             continue
 
         for item in data.get("organic", []):
@@ -553,7 +555,7 @@ def validate_classified_item(parsed: dict[str, Any]) -> dict[str, Any] | None:
     role_title = parsed.get("role_title") or ""
     if re.search(r"\b(s/4\s*hana|s4\s*hana|s4hana)\b", role_title, re.I) and not INTEGRATION_TOKEN_RE.search(role_title):
         return None
-    if isinstance(min_years, (int, float)) and min_years == 4:
+    if isinstance(min_years, (int, float)) and 4 <= min_years < 5:
         parsed["match_level"] = "Stretch Match"
     if not is_target_india_location(parsed.get("location", "")):
         return None
@@ -595,6 +597,7 @@ Rules:
 - Target skills (STRICT core scope): Must be core SAP BTP Integration Suite / SAP CPI / Cloud Integration / PI-PO to CPI Migration / API Management / B2B-EDI-TPM / Event Mesh.
 - STRICT Primary Role Requirement: SAP BTP Integration Suite / SAP CPI MUST be the PRIMARY skill and core responsibility (70%+ of the role). If SAP S/4HANA (functional, ABAP, Basis, or general S/4HANA consulting) is the main skill and Integration Suite / CPI is only a secondary or minor part, set relevant=false and match_level="Exclude".
 - Exclude non-core / all-rounder roles: If the role is primarily S/4HANA functional consulting, all-rounder SAP functional/technical support, or non-Integration-Suite BTP modules (SAP Build Process Automation / BPA, Work Zone, FSM, Basis, ABAP, FI/CO/SD/MM), set relevant=false and match_level="Exclude".
+- Exclude search-directory / aggregator list pages (e.g., "96 Consultant SAP CPI jobs in Bangalore") and candidate "open to work" / training promo posts — only include actual single job openings or recruiter hiring posts.
 - Employment type: Full-time and Contract only.
 - Target locations: Hyderabad, Bengaluru, Pune, Chennai, Mumbai, or Remote India. If outside India or only non-target cities, set relevant=false.
 - Experience rule (preferred <= 3 years; 4 years displayed as Stretch Match):
@@ -692,23 +695,32 @@ def update_dashboard_html(rows: list[dict[str, str]], new_count: int) -> None:
 
     html = DASHBOARD_PATH.read_text(encoding="utf-8")
     serialized = json.dumps(dashboard_rows, indent=6, ensure_ascii=False)
-    updated_html, count = re.subn(
-        r"const INITIAL_JOBS = \[[\s\S]*?\n\s*\];",
-        f"const INITIAL_JOBS = {serialized};",
-        html,
-        count=1,
-    )
+    marker_pattern = r"/\* INITIAL_JOBS_START \*/[\s\S]*?/\* INITIAL_JOBS_END \*/"
+    if re.search(marker_pattern, html):
+        updated_html, count = re.subn(
+            marker_pattern,
+            lambda _: f"/* INITIAL_JOBS_START */\n    const INITIAL_JOBS = {serialized};\n    /* INITIAL_JOBS_END */",
+            html,
+            count=1,
+        )
+    else:
+        updated_html, count = re.subn(
+            r"const INITIAL_JOBS = \[[\s\S]*?\];(?=\s*\n\s*const MATCH_ORDER)",
+            lambda _: f"const INITIAL_JOBS = {serialized};",
+            html,
+            count=1,
+        )
     if count == 0:
         raise RuntimeError("Could not locate INITIAL_JOBS block in job_dashboard.html")
 
     ist_now = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d %H:%M IST")
     run_note = f"{new_count} new added" if new_count > 0 else "No new jobs found"
-    updated_html = re.sub(
+    updated_html = re.subn(
         r'const LAST_UPDATED = ".*?";',
-        f'const LAST_UPDATED = "{ist_now} · {run_note}";',
+        lambda _: f'const LAST_UPDATED = "{ist_now} · {run_note}";',
         updated_html,
         count=1,
-    )
+    )[0]
 
     DASHBOARD_PATH.write_text(updated_html, encoding="utf-8")
     INDEX_PATH.write_text(updated_html, encoding="utf-8")
@@ -789,19 +801,14 @@ def main() -> int:
         raw_candidates.extend(fetch_smartrecruiters_portal(sr_cfg, notes, seen_urls))
     raw_candidates.extend(fetch_serper_jobs(notes))
 
-    # Deduplicate before sending to Gemini
+    # Deduplicate by URL before Gemini (defer company+role+location dedup until Gemini extracts real fields)
     candidates: list[dict[str, str]] = []
     pending_urls: set[str] = set()
-    pending_keys: set[tuple[str, str, str]] = set()
     for cand in raw_candidates:
         url = cand["apply_link"].strip().rstrip("/")
         if not url or url in seen_urls or url in pending_urls:
             continue
-        prelim_key = dedup_key(cand["company"], cand["role_title"], cand["location"])
-        if prelim_key in seen_keys or prelim_key in pending_keys:
-            continue
         pending_urls.add(url)
-        pending_keys.add(prelim_key)
         candidates.append(cand)
 
     new_rows: list[dict[str, str]] = []
