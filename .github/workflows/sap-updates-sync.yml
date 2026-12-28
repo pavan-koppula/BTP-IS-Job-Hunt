@@ -7,6 +7,12 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
   sync-sap-updates:
@@ -30,3 +36,26 @@ jobs:
           git add sap_updates.json
           git diff --staged --quiet || git commit -m "chore: daily SAP BTP Integration Suite updates sync"
           git push
+
+      - name: Prepare GitHub Pages artifact
+        run: |
+          mkdir -p _site
+          [ -f index.html ] && cp index.html _site/index.html || true
+          cp btp_integration_suite_hub.html _site/btp_integration_suite_hub.html
+          cp sap_updates.json _site/sap_updates.json
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+  deploy-pages:
+    needs: sync-sap-updates
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy hub to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
