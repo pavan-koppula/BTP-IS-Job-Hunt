@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote_plus, urljoin
+from urllib.parse import parse_qs, quote_plus, urlencode, urljoin, urlparse, urlunparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -92,11 +92,11 @@ SENIOR_TITLE_RE = re.compile(
     re.I,
 )
 INTEGRATION_TOKEN_RE = re.compile(
-    r"\b(sap\s+cpi|cpi|cloud integration|cloud platform integration|integration suite|pi/po|pi po|po/pi|xi/pi|iflow|api management|event mesh|b2b|edi|tpm|trading partner management)\b",
+    r"\b(sap\s+cpi|cloud\s+integration|cloud\s+platform\s+integration|integration\s+suite|pi/po|pi\s+po|po/pi|xi/pi|iflow|sap\s+api\s+management|sap\s+event\s+mesh|sap\s+b2b|sap\s+tpm|trading\s+partner\s+management)\b",
     re.I,
 )
 NON_INTEGRATION_TITLE_RE = re.compile(
-    r"\b(sap\s+(?:basis|abap|hcm|pm|fiori|ui5|capm|sd|mm|fico|pp|qm|ewm|gts|mdg|bw|sac|bpa|fsm|fsa|work\s*zone)|workzone|build process automation|s/4\s*hana|s4\s*hana|s4hana|functional\s+consultant|others)\b",
+    r"\b(sap\s+(?:basis|abap|hcm|pm|fiori|ui5|capm|sd|mm|fico|pp|qm|ewm|gts|mdg|bw|sac|bpa|fsm|fsa|work\s*zone)|abap|basis|fiori|ariba|datasphere|successfactors|mulesoft|boomi|informatica|workato|workzone|build process automation|s/4\s*hana|s4\s*hana|s4hana|functional\s+consultant|others)\b",
     re.I,
 )
 EXPIRED_JOB_RE = re.compile(
@@ -106,11 +106,22 @@ EXPIRED_JOB_RE = re.compile(
     r"|page\s+not\s+found|404\s+not\s+found)",
     re.I,
 )
-DIRECT_AUDIT_PORTALS = ("deloitte", "ey.com", "yash.com", "smartrecruiters.com")
-MIN_5PLUS_YRS_RE = re.compile(
-    r"\b(?:minimum(?:\s+of)?\s+|min\.?\s+)?(?:[5-9]|1\d)\s*(?:\+|[-–to\s]+\s*(?:[6-9]|1\d|2\d))?\s*(?:years?|yrs?)\+?\b",
+DIRECT_AUDIT_PORTALS = ("deloitte", "ey.com", "yash.com", "smartrecruiters.com", "wipro.com")
+EXP_RANGE_OR_MIN_RE = re.compile(
+    r"\b(?:(\d{1,2})\s*(?:[-–]|to)\s*(\d{1,2})|(?:minimum(?:\s+of)?\s+|min\.?\s+|at\s+least\s+|more\s+than\s+|over\s+|>=?\s*)?(\d{1,2})\+?)\s*(?:years?|yrs?|yr)\+?\b",
     re.I,
 )
+TRACKING_QUERY_PARAMS = {"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "trk", "trkinfo", "refid", "src", "source", "fbclid", "gclid", "si"}
+
+
+def has_5plus_years_requirement(text: str) -> bool:
+    """Return True if text states a minimum experience requirement of 5 or more years."""
+    for m in EXP_RANGE_OR_MIN_RE.finditer(text or ""):
+        lo_str, _hi_str, single_str = m.groups()
+        min_yrs = int(lo_str if lo_str is not None else single_str)
+        if min_yrs >= 5:
+            return True
+    return False
 
 _MODEL_POOL: list[str] | None = None
 
@@ -120,10 +131,47 @@ def normalize_text(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (value or "").lower()).strip()
 
 
+def normalize_url(url: str) -> str:
+    """Strip tracking query parameters and trailing slashes for reliable URL deduplication."""
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    parsed = urlparse(raw)
+    if not parsed.scheme or not parsed.netloc:
+        return raw.rstrip("/")
+    qs = parse_qs(parsed.query, keep_blank_values=False)
+    cleaned_qs = {k: v for k, v in qs.items() if k.lower() not in TRACKING_QUERY_PARAMS}
+    new_query = urlencode(cleaned_qs, doseq=True)
+    return urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path.rstrip("/"), "", new_query, ""))
+
+
+def resolve_redirect_url(url: str) -> str:
+    """Unwrap google.com/goto redirects or return empty string if unresolvable."""
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    if "google.com/goto" not in raw.lower():
+        return normalize_url(raw)
+    qs = parse_qs(urlparse(raw).query)
+    for key in ("url", "q"):
+        if qs.get(key) and qs[key][0].startswith("http"):
+            return normalize_url(qs[key][0])
+    try:
+        resp = requests.head(raw, headers=HEADERS, timeout=10, allow_redirects=True)
+        if resp.url and "google.com/goto" not in resp.url.lower():
+            return normalize_url(resp.url)
+    except requests.RequestException:
+        pass
+    return ""
+
+
 def dedup_key(company: str, role: str, location: str) -> tuple[str, str, str]:
     """Build normalized (company, role, city) tuple for duplicate detection."""
-    loc_norm = normalize_text(location.split(",")[0])
-    return (normalize_text(company), normalize_text(role), loc_norm)
+    loc_city = normalize_text(location.split(",")[0]).replace("bangalore", "bengaluru")
+    comp = normalize_text(company)
+    comp = re.sub(r"\b(india|private|limited|pvt|ltd|inc)\b", "", comp).strip()
+    comp = re.sub(r"\s+", " ", comp)
+    return (comp, normalize_text(role), loc_city)
 
 
 def location_rank(location: str) -> int:
@@ -169,7 +217,7 @@ def should_pre_exclude(title: str, raw_text: str) -> bool:
     combined = f"{title} {raw_text}"
     if not INTEGRATION_TOKEN_RE.search(combined):
         return True
-    if MIN_5PLUS_YRS_RE.search(raw_text or ""):
+    if has_5plus_years_requirement(f"{title} {raw_text}"):
         return True
     return False
 
@@ -184,23 +232,37 @@ def prune_expired_and_non_cpi(
     pruned_count = 0
 
     for row in rows:
-        url = (row.get("Apply_Link") or "").strip().rstrip("/")
+        url = normalize_url(row.get("Apply_Link") or "")
         title = row.get("Role_Title", "")
-        if url and any(host in url.lower() for host in DIRECT_AUDIT_PORTALS):
-            try:
-                resp = requests.get(url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
-                if resp.status_code == 404:
-                    pruned_count += 1
-                    continue
-                if resp.ok:
-                    text = strip_html(resp.text)
-                    if is_listing_expired(text) or (
-                        len(text) > 500 and not INTEGRATION_TOKEN_RE.search(f"{title} {text}")
-                    ):
+        status = (row.get("Status") or "Open").strip()
+        if status == "Open":
+            if (
+                not url
+                or "google.com/goto" in url.lower()
+                or SENIOR_TITLE_RE.search(title)
+                or (NON_INTEGRATION_TITLE_RE.search(title) and not INTEGRATION_TOKEN_RE.search(title))
+                or has_5plus_years_requirement(row.get("Required_Experience", ""))
+                or not is_target_india_location(row.get("Location", ""))
+            ):
+                pruned_count += 1
+                continue
+            if any(host in url.lower() for host in DIRECT_AUDIT_PORTALS):
+                try:
+                    resp = requests.get(url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
+                    if resp.status_code in (404, 410):
                         pruned_count += 1
                         continue
-            except requests.RequestException:
-                pass
+                    if resp.ok:
+                        text = strip_html(resp.text)
+                        if (
+                            is_listing_expired(text)
+                            or has_5plus_years_requirement(text)
+                            or (len(text) > 500 and not INTEGRATION_TOKEN_RE.search(f"{title} {text}"))
+                        ):
+                            pruned_count += 1
+                            continue
+                except requests.RequestException:
+                    pass
 
         kept.append(row)
         if url:
@@ -219,9 +281,9 @@ def prune_expired_and_non_cpi(
 
 
 def strip_html(html_text: str) -> str:
-    """Convert HTML fragment to compact plain text."""
+    """Convert HTML fragment to compact plain text, stripping boilerplate tags."""
     soup = BeautifulSoup(html_text or "", "html.parser")
-    for tag in soup(["script", "style", "noscript"]):
+    for tag in soup(["script", "style", "noscript", "svg", "nav", "footer", "header", "aside"]):
         tag.decompose()
     return re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
 
@@ -253,13 +315,22 @@ def load_existing_tracker() -> tuple[list[dict[str, str]], set[str], set[tuple[s
 
 
 def fetch_job_snippet(url: str) -> str:
-    """Fetch plain-text excerpt from a job detail page for experience/skill extraction."""
+    """Fetch plain-text excerpt from a job detail page, preserving experience mentions anywhere on the page."""
     try:
         resp = requests.get(url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
         resp.raise_for_status()
     except requests.RequestException:
         return ""
-    return strip_html(resp.text)[:3500]
+    full_text = strip_html(resp.text)
+    if len(full_text) <= 12000:
+        return full_text
+    # Ensure experience requirements appearing late in long pages are always preserved for filtering & Gemini
+    exp_matches = [
+        full_text[max(0, m.start() - 60) : min(len(full_text), m.end() + 60)]
+        for m in EXP_RANGE_OR_MIN_RE.finditer(full_text)
+    ]
+    exp_tail = " | ".join(exp_matches[:10])
+    return f"{full_text[:10500]} ... {exp_tail}"[:12000]
 
 
 def fetch_rmk_portal(portal_cfg: dict[str, Any], notes: list[str], seen_urls: set[str]) -> list[dict[str, str]]:
@@ -341,6 +412,8 @@ def fetch_smartrecruiters_portal(
             loc_obj = item.get("location") or {}
             country = (loc_obj.get("country") or "").lower()
             full_loc = loc_obj.get("fullLocation") or loc_obj.get("city") or ""
+            if country == "in" and full_loc and "india" not in full_loc.lower() and not is_target_india_location(full_loc):
+                continue
             if country != "in" and not is_target_india_location(full_loc):
                 continue
 
@@ -369,9 +442,17 @@ def fetch_smartrecruiters_portal(
                 strip_html((sections.get(key) or {}).get("text", ""))
                 for key in ("jobDescription", "qualifications", "additionalInformation")
             ]
-            raw_text = " ".join(p for p in raw_parts if p)[:3500]
-            if should_pre_exclude(title, raw_text):
+            raw_full = " ".join(p for p in raw_parts if p)
+            if should_pre_exclude(title, raw_full):
                 continue
+            if len(raw_full) <= 12000:
+                raw_text = raw_full
+            else:
+                exp_matches = [
+                    raw_full[max(0, m.start() - 60) : min(len(raw_full), m.end() + 60)]
+                    for m in EXP_RANGE_OR_MIN_RE.finditer(raw_full)
+                ]
+                raw_text = f"{raw_full[:10500]} ... {' | '.join(exp_matches[:10])}"[:12000]
 
             released = (item.get("releasedDate") or "")[:10] or "Not specified."
             emp_type = ((item.get("typeOfEmployment") or {}).get("label") or "Not specified.")
@@ -390,7 +471,7 @@ def fetch_smartrecruiters_portal(
     return candidates
 
 
-def fetch_serper_jobs(notes: list[str]) -> list[dict[str, str]]:
+def fetch_serper_jobs(notes: list[str], seen_urls: set[str] | None = None) -> list[dict[str, str]]:
     """Optional cloud web/board/portal search when SERPER_API_KEY secret is configured."""
     api_key = os.getenv("SERPER_API_KEY", "").strip()
     if not api_key:
@@ -401,54 +482,69 @@ def fetch_serper_jobs(notes: list[str]) -> list[dict[str, str]]:
         return []
 
     queries = [
-        '("SAP BTP Integration Suite" OR "SAP CPI" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:naukri.com OR site:in.indeed.com OR site:in.linkedin.com/jobs)',
-        '("SAP BTP Integration Suite" OR "SAP CPI" OR "SAP API Management" OR "SAP PI/PO to CPI" OR "SAP Event Mesh") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:foundit.in OR site:instahyre.com OR site:hirist.tech OR site:cutshort.io)',
-        '("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Integration Developer" OR "SAP B2B") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:myworkdayjobs.com OR site:boards.greenhouse.io OR site:jobs.lever.co OR site:jobs.smartrecruiters.com)',
-        '("SAP CPI" OR "SAP BTP Integration Suite") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:jobs.sap.com OR site:accenture.com OR site:infosys.com OR site:capgemini.com OR site:tcs.com OR site:cognizant.com OR site:wipro.com OR site:hcltech.com OR site:techmahindra.com OR site:ltimindtree.com)',
-        '("SAP CPI" OR "SAP Integration Suite") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:siemens.com OR site:novartis.com OR site:se.com OR site:shell.com OR site:unilever.com OR site:pepsico.com OR site:abb.com OR site:honeywell.com OR site:eursap.eu OR site:redglobal.com)',
-        '("hiring" OR "looking for" OR "opening" OR "urgent requirement" OR "share your resume") ("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore") -"open to work" -"seeking" -"my resume" -"training" (site:linkedin.com/posts OR site:linkedin.com/feed/update)',
+        ('("SAP BTP Integration Suite" OR "SAP CPI" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:naukri.com OR site:in.indeed.com OR site:in.linkedin.com/jobs)', "qdr:w", 15),
+        ('("SAP BTP Integration Suite" OR "SAP CPI" OR "SAP Cloud Integration" OR "SAP PI/PO to CPI") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:foundit.in OR site:instahyre.com OR site:hirist.tech OR site:cutshort.io)', "qdr:w", 15),
+        ('("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:myworkdayjobs.com OR site:boards.greenhouse.io OR site:jobs.lever.co OR site:jobs.smartrecruiters.com)', "qdr:m", 15),
+        ('("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore" OR "India") (site:jobs.sap.com OR site:accenture.com OR site:infosys.com OR site:capgemini.com)', "qdr:m", 15),
+        ('("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore" OR "India") (site:tcs.com OR site:cognizant.com OR site:wipro.com OR site:hcltech.com OR site:techmahindra.com OR site:ltimindtree.com)', "qdr:m", 20),
+        ('("SAP CPI" OR "SAP Integration Suite") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:siemens.com OR site:novartis.com OR site:se.com OR site:shell.com OR site:unilever.com OR site:abb.com OR site:honeywell.com OR site:eursap.eu OR site:redglobal.com)', "qdr:m", 15),
+        ('("hiring" OR "looking for" OR "opening" OR "urgent requirement" OR "share your resume") ("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore") -"open to work" -"seeking" -"my resume" -"training" (site:linkedin.com/posts OR site:linkedin.com/feed/update)', "qdr:w", 15),
     ]
     candidates: list[dict[str, str]] = []
-    seen: set[str] = set()
+    seen: set[str] = set(seen_urls or ())
 
-    for query in queries:
-        try:
-            resp = requests.post(
-                "https://google.serper.dev/search",
-                headers={"X-API-KEY": api_key, "Content-Type": "application/json"},
-                json={"q": query, "gl": "in", "num": 10, "tbs": "qdr:w"},
-                timeout=REQUEST_TIMEOUT,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-        except requests.RequestException as exc:
-            notes.append(f"Serper web search error: {sanitize_error(str(exc))}")
-            if isinstance(exc, requests.HTTPError) and exc.response is not None and exc.response.status_code in (401, 402, 403):
+    for query, tbs_win, num_res in queries:
+        data = None
+        for attempt in range(2):
+            try:
+                resp = requests.post(
+                    "https://google.serper.dev/search",
+                    headers={"X-API-KEY": api_key, "Content-Type": "application/json"},
+                    json={"q": query, "gl": "in", "num": num_res, "tbs": tbs_win},
+                    timeout=REQUEST_TIMEOUT,
+                )
+                if resp.status_code in (429, 503) and attempt == 0:
+                    time.sleep(2)
+                    continue
+                resp.raise_for_status()
+                data = resp.json()
                 break
+            except requests.RequestException as exc:
+                if attempt == 0 and isinstance(exc, (requests.Timeout, requests.ConnectionError)):
+                    time.sleep(2)
+                    continue
+                notes.append(f"Serper web search error: {sanitize_error(str(exc))}")
+                if isinstance(exc, requests.HTTPError) and exc.response is not None and exc.response.status_code in (401, 402, 403):
+                    return candidates
+                break
+        if not data:
             continue
 
         for item in data.get("organic", []):
-            link = (item.get("link") or "").strip().rstrip("/")
+            raw_link = (item.get("link") or "").strip()
+            link = resolve_redirect_url(raw_link)
             if not link or link in seen:
                 continue
-            if re.search(r"(glassdoor\.co\.in/Job/.*-jobs-SRCH_|naukri\.com/.*-jobs-in-)", link, re.I):
+            if re.search(r"(glassdoor\.co\.in/Job/.*-jobs-SRCH_|naukri\.com/.*-jobs-in-|indeed\.co\.in/q-|linkedin\.com/jobs/search|foundit\.in/search|hirist\.tech/k/)", link, re.I):
                 continue
             seen.add(link)
             title = item.get("title", "")
             snippet = item.get("snippet", "")
-            detail_text = "" if "google.com/goto" in link.lower() else fetch_job_snippet(link)
+            detail_text = fetch_job_snippet(link)
             combined_text = f"{snippet} {detail_text}".strip()
-            if should_pre_exclude(title, combined_text):
+            if detail_text and should_pre_exclude(title, combined_text):
+                continue
+            if not detail_text and (SENIOR_TITLE_RE.search(title) or has_5plus_years_requirement(combined_text)):
                 continue
             candidates.append(
                 {
                     "company": "Not specified.",
                     "role_title": title,
-                    "location": "Hyderabad / Bengaluru",
+                    "location": "Not specified.",
                     "posted_date": item.get("date") or "Not specified.",
                     "source_portal": infer_portal(link),
                     "apply_link": link,
-                    "raw_text": combined_text[:3500],
+                    "raw_text": combined_text[:12000],
                 }
             )
     return candidates
@@ -534,20 +630,20 @@ def resolve_gemini_models(api_key: str) -> list[str]:
     return _MODEL_POOL
 
 
-def validate_classified_item(parsed: dict[str, Any]) -> dict[str, Any] | None:
+def validate_classified_item(parsed: dict[str, Any], raw_text: str = "") -> dict[str, Any] | None:
     """Apply strict <= 4 years cap and India target-location post-filtering."""
     min_years = parsed.get("min_years")
     req_exp = parsed.get("required_experience") or ""
     if isinstance(min_years, (int, float)) and min_years >= 5:
         return None
-    if MIN_5PLUS_YRS_RE.search(req_exp):
+    if has_5plus_years_requirement(req_exp) or has_5plus_years_requirement(raw_text):
         return None
     if not parsed.get("relevant") or parsed.get("match_level") == "Exclude":
         return None
     role_title = parsed.get("role_title") or ""
     if SENIOR_TITLE_RE.search(role_title):
         return None
-    if re.search(r"\b(s/4\s*hana|s4\s*hana|s4hana)\b", role_title, re.I) and not INTEGRATION_TOKEN_RE.search(role_title):
+    if NON_INTEGRATION_TITLE_RE.search(role_title) and not INTEGRATION_TOKEN_RE.search(role_title):
         return None
     if isinstance(min_years, (int, float)) and 4 <= min_years < 5:
         parsed["match_level"] = "Stretch Match"
@@ -594,10 +690,10 @@ Rules:
 - Exclude senior/leadership roles (Lead, Manager, Architect, Principal, Director) and search-directory list pages (e.g., "96 Consultant SAP CPI jobs") or candidate "open to work" posts.
 - Employment type: Full-time and Contract only.
 - Target locations (STRICT): ONLY Hyderabad or Bengaluru/Bangalore. If the role is only for Pune, Chennai, Mumbai, or outside India, set relevant=false and match_level="Exclude".
-- Experience rule (strictly prioritize 2-3 years; 4 years optional at last; >= 5 years excluded):
-  - Prioritize 2-3 years (1-3, 2-3, 2-4, 2-5, 3-5, min <= 3).
-  - If minimum required years >= 5 (e.g., 5+, 5-7, 5-8, 6-9, 7+, 8+ years), set match_level="Exclude" and relevant=false.
-  - If minimum required years == 4 (e.g., 4+, 4-6 years), set match_level="Stretch Match" (optional, lowest priority).
+- Experience rule (STRICT max 4 years cap; >= 5 years excluded):
+  - Prioritize 2-3 years (1-3, 2-3, 2-4, 3-5, min <= 3).
+  - If minimum required years >= 5 (e.g., 5+, 5-7, 5-8, 5-10, 6-9, 7+, 8+ years), set match_level="Exclude" and relevant=false.
+  - If minimum required years == 4 (e.g., 4+, 4-6 years), set match_level="Stretch Match".
   - Strong Match = direct SAP BTP Integration Suite or CPI role accepting 2-3 yrs (min <= 3).
   - Suitable Match = aligned SAP CPI / Integration Suite role with unspecified experience (Consultant/Developer-level, not Lead/Senior/Manager).
 - Do NOT filter out by salary or shift. Mark unavailable fields as "Not specified.".
@@ -639,13 +735,15 @@ Candidates:
                 for item in parsed_list:
                     if not isinstance(item, dict):
                         continue
-                    idx = item.get("idx")
-                    if isinstance(idx, int) and 0 <= idx < len(batch):
-                        valid = validate_classified_item(item)
+                    raw_idx = item.get("idx")
+                    if isinstance(raw_idx, str) and raw_idx.isdigit():
+                        raw_idx = int(raw_idx)
+                    if isinstance(raw_idx, int) and 0 <= raw_idx < len(batch):
+                        valid = validate_classified_item(item, batch[raw_idx].get("raw_text", ""))
                         if valid:
-                            results[idx] = valid
+                            results[raw_idx] = valid
                 return results
-            except (requests.Timeout, requests.ConnectionError) as exc:
+            except (requests.Timeout, requests.ConnectionError, json.JSONDecodeError) as exc:
                 last_err = sanitize_error(str(exc))
                 if attempt < 2:
                     continue
@@ -688,7 +786,7 @@ def update_dashboard_html(rows: list[dict[str, str]], new_count: int) -> None:
     ]
 
     html = DASHBOARD_PATH.read_text(encoding="utf-8")
-    serialized = json.dumps(dashboard_rows, indent=6, ensure_ascii=False)
+    serialized = json.dumps(dashboard_rows, indent=6, ensure_ascii=False).replace("</", "<\\/")
     marker_pattern = r"/\* INITIAL_JOBS_START \*/[\s\S]*?/\* INITIAL_JOBS_END \*/"
     if re.search(marker_pattern, html):
         updated_html, count = re.subn(
@@ -793,7 +891,7 @@ def main() -> int:
         raw_candidates.extend(fetch_rmk_portal(portal_cfg, notes, seen_urls))
     for sr_cfg in SMARTRECRUITERS_PORTALS:
         raw_candidates.extend(fetch_smartrecruiters_portal(sr_cfg, notes, seen_urls))
-    raw_candidates.extend(fetch_serper_jobs(notes))
+    raw_candidates.extend(fetch_serper_jobs(notes, seen_urls))
 
     # Deduplicate by URL before Gemini (defer company+role+location dedup until Gemini extracts real fields)
     candidates: list[dict[str, str]] = []
