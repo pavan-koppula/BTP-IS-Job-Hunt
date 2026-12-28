@@ -89,7 +89,6 @@
     .stat .lbl { font-size: 0.78rem; color: var(--muted); margin-top: 4px; font-weight: 500; }
     .stat[data-tone="strong"] .val { color: var(--green); }
     .stat[data-tone="suitable"] .val { color: var(--sky); }
-    .stat[data-tone="stretch"] .val { color: var(--amber); }
     .stat[data-tone="accent"] .val { color: var(--accent); }
 
     .analytics-row {
@@ -184,7 +183,6 @@
     }
     .fit-strong { background: var(--green-soft); color: var(--green); }
     .fit-suitable { background: var(--sky-soft); color: var(--sky); }
-    .fit-stretch { background: var(--amber-soft); color: var(--amber); }
 
     a.apply-link {
       display: inline-block; padding: 5px 10px; background: var(--accent); color: #ffffff;
@@ -247,7 +245,7 @@
     <header>
       <div>
         <h1>SAP BTP Integration Suite &mdash; Job Tracker</h1>
-        <div class="sub">Hyderabad &amp; Bengaluru Full-time &amp; Contract Tracker &middot; Priority: 2&ndash;3 yrs (4 yrs Stretch)</div>
+        <div class="sub">Hyderabad &amp; Bengaluru Full-time &amp; Contract Tracker &middot; Strong (&le;3 yrs) &amp; Suitable (&le;4 yrs max)</div>
       </div>
       <div class="header-actions">
         <button id="themeBtn" onclick="toggleTheme()" title="Switch Light / Dark Theme">Light Mode</button>
@@ -259,13 +257,10 @@
         <div class="val" id="totalCount">0</div><div class="lbl">Total Vacancies</div>
       </button>
       <button class="stat" data-tone="strong" data-filter-card="Strong Match" onclick="quickFilterCard('Strong Match')">
-        <div class="val" id="strongCount">0</div><div class="lbl">Strong Matches</div>
+        <div class="val" id="strongCount">0</div><div class="lbl">Strong (&le;3 yrs)</div>
       </button>
       <button class="stat" data-tone="suitable" data-filter-card="Suitable Match" onclick="quickFilterCard('Suitable Match')">
-        <div class="val" id="suitableCount">0</div><div class="lbl">Suitable Matches</div>
-      </button>
-      <button class="stat" data-tone="stretch" data-filter-card="Stretch Match" onclick="quickFilterCard('Stretch Match')">
-        <div class="val" id="stretchCount">0</div><div class="lbl">Stretch (4+ yrs)</div>
+        <div class="val" id="suitableCount">0</div><div class="lbl">Suitable (&le;4 yrs max)</div>
       </button>
       <button class="stat" data-tone="accent" data-filter-card="Applied" onclick="quickFilterCard('Applied')">
         <div class="val" id="appliedCount">0</div><div class="lbl">Applied</div>
@@ -281,12 +276,10 @@
         <div class="ratio-bar">
           <div id="barStrong" class="ratio-seg" style="background:var(--green)"></div>
           <div id="barSuitable" class="ratio-seg" style="background:var(--sky)"></div>
-          <div id="barStretch" class="ratio-seg" style="background:var(--amber)"></div>
         </div>
         <div class="ratio-legend">
-          <span><span class="dot" style="background:var(--green)"></span>Strong</span>
-          <span><span class="dot" style="background:var(--sky)"></span>Suitable</span>
-          <span><span class="dot" style="background:var(--amber)"></span>Stretch</span>
+          <span><span class="dot" style="background:var(--green)"></span>Strong (&le;3 yrs)</span>
+          <span><span class="dot" style="background:var(--sky)"></span>Suitable (&le;4 yrs max)</span>
         </div>
       </div>
     </div>
@@ -389,252 +382,16 @@
   <div class="toast" id="toast">Copied!</div>
 
   <script>
-    const LAST_UPDATED = "2026-12-28 22:47 IST · 2 new added";
+    const LAST_UPDATED = "2026-12-19 21:55 IST · Ready for fresh scan";
 
     /* INITIAL_JOBS_START */
-    const INITIAL_JOBS = [
-      {
-            "Date_Found": "2026-12-28",
-            "Company": "EY",
-            "Role_Title": "IDT - ERP COE - Tax Senior",
-            "Location": "Bengaluru, KA, IN",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Full-time",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP CPI, BTP, AIF, IDocs, OData APIs, XML, JSON, e-Invoicing",
-            "Posted_Date": "22 Dec 2026",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "EY Careers",
-            "Apply_Link": "https://careers.ey.com/ey/job/Bengaluru-IDT-ERP-COE-Tax-Senior-KA-560016/1459586833",
-            "Status": "Open",
-            "Notes": "Role focuses heavily on SAP CPI/BTP integrations and e-Invoicing, matching core integration skills."
-      },
-      {
-            "Date_Found": "2026-12-28",
-            "Company": "EY",
-            "Role_Title": "TechOps-SAP-BTP-Senior",
-            "Location": "Hyderabad, TG, IN",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Full-time",
-            "Required_Experience": "3-5 years",
-            "Key_Skills": "SAP BTP, SAP Integration Suite, Cloud Integration, APIs, SAP Build, HANA Cloud",
-            "Posted_Date": "Dec 8, 2026",
-            "Match_Level": "Strong Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "EY Careers",
-            "Apply_Link": "https://careers.ey.com/ey/job/Hyderabad-TechOps-SAP-BTP-Senior-TG-500081/1464125233",
-            "Status": "Open",
-            "Notes": "Direct SAP BTP Integration Suite and platform operations role matching the 3 years experience target."
-      },
-      {
-            "Date_Found": "2026-12-28",
-            "Company": "GeorgiaTEK Systems Inc.",
-            "Role_Title": "SAP CPI Integration",
-            "Location": "Bengaluru, Karnataka, India",
-            "Work_Mode": "Hybrid",
-            "Employment_Type": "Contract",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP BTP Integration Suite (CPI), SAP PI/PO, SAP Cloud Connector, iFlows, API-Based Integration",
-            "Posted_Date": "4 days ago",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "LinkedIn",
-            "Apply_Link": "https://in.linkedin.com/jobs/view/sap-cpi-integration-at-georgiatek-systems-inc-4503840950",
-            "Status": "Open",
-            "Notes": "Matches core SAP CPI/Integration Suite skill requirements for a mid-level contractor role."
-      },
-      {
-            "Date_Found": "2026-12-28",
-            "Company": "vThrive Solutions",
-            "Role_Title": "SAP CPI / BTP Integration Consultant",
-            "Location": "Hyderabad / Bengaluru",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Not specified.",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP CPI, SAP BTP Integration Suite",
-            "Posted_Date": "2 days ago",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "LinkedIn",
-            "Apply_Link": "https://in.linkedin.com/jobs/view/we-are-hiring-sap-cpi-btp-integration-consultant-%21-at-vthrive-solutions-4504291607",
-            "Status": "Open",
-            "Notes": "Direct SAP CPI/BTP Integration role matching target location and core stack."
-      },
-      {
-            "Date_Found": "2026-12-28",
-            "Company": "Deloitte Consulting India Private Limited",
-            "Role_Title": "Deloitte Consulting India Private Limited - SAP CPI",
-            "Location": "Hyderabad / Bengaluru",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Full-time",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "Groovy Scripting, Odata, API Integration, SOAP, SAP BTP Integration Suite, CPI",
-            "Posted_Date": "5 days ago",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "Foundit",
-            "Apply_Link": "https://www.foundit.in/job/consultant-sap-cpi-deloitte-consulting-india-private-limited-70349012",
-            "Status": "Open",
-            "Notes": "Core SAP BTP Integration Suite and CPI consultant role matching skill requirements."
-      },
-      {
-            "Date_Found": "2026-12-24",
-            "Company": "innova esi",
-            "Role_Title": "SAP BTP Integration Engineer with 8",
-            "Location": "Hyderabad / Bengaluru",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Not specified.",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP BTP Integration Suite, SAP CPI",
-            "Posted_Date": "5 days ago",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "Foundit",
-            "Apply_Link": "https://www.foundit.in/job/sap-btp-integration-engineer-innova-esi-hyderabad-secunderabad-telangana-70373561",
-            "Status": "Open",
-            "Notes": "Core SAP BTP Integration Suite / CPI role matching location requirements."
-      },
-      {
-            "Date_Found": "2026-12-24",
-            "Company": "Not specified.",
-            "Role_Title": "Software Engineer - Food Ingredients",
-            "Location": "Hyderabad",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Full-time",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP CPI, Boomi, APIs, enterprise integration",
-            "Posted_Date": "5 days ago",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "Employer Portal",
-            "Apply_Link": "https://iff.wd5.myworkdayjobs.com/en-US/IFF_Careers/job/Software-Engineer---Food-Ingredients_R24080",
-            "Status": "Open",
-            "Notes": "Software Engineer role focusing on SAP CPI and enterprise integration."
-      },
-      {
-            "Date_Found": "2026-12-23",
-            "Company": "Deloitte India",
-            "Role_Title": "Senior Consultant | SAP CPI | Bengaluru",
-            "Location": "Bengaluru, IN",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Full-time",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP CPI, Cloud Platform Integration, iFlow Development, Groovy Script, XSLT, Message Mapping",
-            "Posted_Date": "Dec 15, 2026",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "Deloitte Careers",
-            "Apply_Link": "https://southasiacareers.deloitte.com/job/Bengaluru-Senior-Consultant-SAP-CPI-Bengaluru-SAP-DSA-Consumer-&-TMT/62366444",
-            "Status": "Open",
-            "Notes": "Core SAP CPI role in Bengaluru matching technical skills, although seniority 'Senior Consultant' may stretch experience."
-      },
-      {
-            "Date_Found": "2026-12-21",
-            "Company": "RTX",
-            "Role_Title": "SAP BTP Integration Suite Intern",
-            "Location": "Hyderabad / Bengaluru",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Full-time",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP BTP Integration Suite, SAP Cloud Integration (CPI)",
-            "Posted_Date": "3 days ago",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "LinkedIn",
-            "Apply_Link": "https://in.linkedin.com/jobs/view/sap-btp-integration-suite-intern-at-rtx-4503976477",
-            "Status": "Open",
-            "Notes": "Matches core SAP BTP Integration Suite / CPI skills in target locations."
-      },
-      {
-            "Date_Found": "2026-12-21",
-            "Company": "Coforge",
-            "Role_Title": "SAP CPI Consultant",
-            "Location": "Hyderabad / Bengaluru",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Full-time",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP BTP Integration Suite, SAP CPI",
-            "Posted_Date": "6 days ago",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "LinkedIn",
-            "Apply_Link": "https://in.linkedin.com/jobs/view/sap-cpi-consultant-at-coforge-4500378085",
-            "Status": "Open",
-            "Notes": "Direct SAP BTP Integration Suite Consultant role matching target skills and locations."
-      },
-      {
-            "Date_Found": "2026-12-21",
-            "Company": "Talentjoin-Crafters HR Private Limited",
-            "Role_Title": "SAP CPI with BTP - SAP cloud integration",
-            "Location": "Hyderabad / Bengaluru",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Full-time",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP CPI, SAP BTP Integration Suite",
-            "Posted_Date": "5 days ago",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "Foundit",
-            "Apply_Link": "https://www.foundit.in/job/sap-cpi-with-btp-sap-cloud-integration-talentjoin-crafters-hr-private-limited-hyderabad-secunderabad-telangana-70308321",
-            "Status": "Open",
-            "Notes": "Suitable match for an SAP CPI / Integration Suite consultant role with unspecified experience level."
-      },
-      {
-            "Date_Found": "2026-12-20",
-            "Company": "IFF",
-            "Role_Title": "Software Engineer - Food Ingredients",
-            "Location": "Hyderabad / Bengaluru",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Full-time",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP CPI, Boomi, APIs, enterprise integration",
-            "Posted_Date": "1 day ago",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "Employer Portal",
-            "Apply_Link": "https://iff.wd5.myworkdayjobs.com/en-US/IFF_Careers/job/Hyderabad-GBS-India/Software-Engineer---Food-Ingredients_R24080",
-            "Status": "Open",
-            "Notes": "Suitable match for an engineer role involving SAP CPI and enterprise integration technologies in Hyderabad."
-      },
-      {
-            "Date_Found": "2026-12-19",
-            "Company": "Deloitte India",
-            "Role_Title": "Consultant | SAP BTP | Bengaluru | SAP | DSA Consumer & TMT",
-            "Location": "Bengaluru, IN",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Full-time",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP Integration Suite, SAP API Management, SAP Cloud Integration, SAP Event Mesh, CAP, RAP",
-            "Posted_Date": "Dec 14, 2026",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "Deloitte Careers",
-            "Apply_Link": "https://southasiacareers.deloitte.com/job/Bengaluru-Consultant-SAP-BTP-Bengaluru-SAP-DSA-Consumer-&-TMT/59903544",
-            "Status": "Open",
-            "Notes": "Relevant SAP BTP Integration Suite consultant role in Bengaluru with appropriate seniority."
-      },
-      {
-            "Date_Found": "2026-12-19",
-            "Company": "Wipro Limited",
-            "Role_Title": "SAP BTP Integration Suite",
-            "Location": "Hyderabad",
-            "Work_Mode": "Not specified.",
-            "Employment_Type": "Full-time",
-            "Required_Experience": "Not specified (check seniority)",
-            "Key_Skills": "SAP BTP Integration Suite",
-            "Posted_Date": "2 days ago",
-            "Match_Level": "Suitable Match",
-            "Shift_Salary": "Not specified.",
-            "Source_Portal": "Employer Portal",
-            "Apply_Link": "https://careers.wipro.com/job/SAP-BTP-Integration-Suite/218148-en_US",
-            "Status": "Open",
-            "Notes": "Direct SAP BTP Integration Suite role in Hyderabad for a technical consultant."
-      }
-];
+    const INITIAL_JOBS = [];
     /* INITIAL_JOBS_END */
 
-    const MATCH_ORDER = { "Strong Match": 0, "Suitable Match": 1, "Stretch Match": 2 };
+    const MATCH_ORDER = { "Strong Match": 0, "Suitable Match": 1 };
+    function normalizeMatchLevel(level) {
+      return level === "Strong Match" ? "Strong Match" : "Suitable Match";
+    }
     function locRank(loc) {
       const l = (loc || "").toLowerCase();
       if (l.includes("hyderabad")) return 0;
@@ -716,9 +473,9 @@
     }
 
     function quickFilterCard(val) {
-      activeCardFilter = val;
+      activeCardFilter = val === "Stretch Match" ? "Suitable Match" : val;
       document.querySelectorAll(".stat").forEach(el => {
-        el.classList.toggle("active-card", el.dataset.filterCard === val);
+        el.classList.toggle("active-card", el.dataset.filterCard === activeCardFilter);
       });
       render();
     }
@@ -728,9 +485,9 @@
     }
 
     function matchBadge(level) {
-      if (level === "Strong Match") return `<span class="badge fit-strong">${escHtml(level)}</span>`;
-      if (level === "Suitable Match") return `<span class="badge fit-suitable">${escHtml(level)}</span>`;
-      return `<span class="badge fit-stretch">${escHtml(level)}</span>`;
+      const normalized = normalizeMatchLevel(level);
+      if (normalized === "Strong Match") return `<span class="badge fit-strong">${escHtml(normalized)}</span>`;
+      return `<span class="badge fit-suitable">${escHtml(normalized)}</span>`;
     }
     function updateStatus(idx, val) {
       jobs[idx].Status = val;
@@ -749,15 +506,15 @@
           if (activeCardFilter === "Applied" || activeCardFilter === "Interviewing") {
             if (j.Status !== activeCardFilter) return false;
           } else if (activeCardFilter !== "all") {
-            if (j.Match_Level !== activeCardFilter) return false;
+            if (normalizeMatchLevel(j.Match_Level) !== activeCardFilter) return false;
           }
           const text = `${j.Company} ${j.Role_Title} ${j.Location} ${j.Key_Skills} ${j.Notes}`.toLowerCase();
           if (q && !text.includes(q)) return false;
           return true;
         })
         .sort((a, b) => {
-          const ma = MATCH_ORDER[a.Match_Level] ?? 9;
-          const mb = MATCH_ORDER[b.Match_Level] ?? 9;
+          const ma = MATCH_ORDER[normalizeMatchLevel(a.Match_Level)] ?? 9;
+          const mb = MATCH_ORDER[normalizeMatchLevel(b.Match_Level)] ?? 9;
           if (ma !== mb) return ma - mb;
           return locRank(a.Location) - locRank(b.Location);
         });
@@ -852,24 +609,23 @@
     }
 
     function render() {
-      const strongN = jobs.filter(j => j.Match_Level === "Strong Match").length;
-      const suitableN = jobs.filter(j => j.Match_Level === "Suitable Match").length;
-      const stretchN = jobs.filter(j => j.Match_Level === "Stretch Match").length;
+      const strongN = jobs.filter(j => normalizeMatchLevel(j.Match_Level) === "Strong Match").length;
+      const suitableN = jobs.length - strongN;
       const total = jobs.length;
 
       document.getElementById("totalCount").textContent = total;
       document.getElementById("strongCount").textContent = strongN;
       document.getElementById("suitableCount").textContent = suitableN;
-      document.getElementById("stretchCount").textContent = stretchN;
       document.getElementById("appliedCount").textContent = jobs.filter(j => j.Status === "Applied").length;
       document.getElementById("interviewCount").textContent = jobs.filter(j => j.Status === "Interviewing").length;
       document.getElementById("lastUpdatedLabel").textContent = LAST_UPDATED;
 
-      document.getElementById("barStrong").style.width = total ? `${(strongN / total) * 100}%` : "0%";
-      document.getElementById("barSuitable").style.width = total ? `${(suitableN / total) * 100}%` : "0%";
-      document.getElementById("barStretch").style.width = total ? `${(stretchN / total) * 100}%` : "0%";
+      const strongPct = total ? (strongN / total) * 100 : 0;
+      const suitablePct = total ? 100 - strongPct : 0;
+      document.getElementById("barStrong").style.width = `${strongPct}%`;
+      document.getElementById("barSuitable").style.width = `${suitablePct}%`;
       document.getElementById("matchSummaryPct").textContent = total
-        ? `${Math.round((strongN / total) * 100)}% Strong`
+        ? `${Math.round(strongPct)}% Strong`
         : "0%";
 
       const filtered = getFilteredJobs();
