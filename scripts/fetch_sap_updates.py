@@ -12,12 +12,6 @@ RSS_FEEDS = [
     (
         "SAP Community (Integration Suite)",
         "https://community.sap.com/khhcw49343/rss/Category?category.id=technology-blog-sap&label.name=SAP+Integration+Suite",
-        "community",
-    ),
-    (
-        "Apache Camel Blog",
-        "https://camel.apache.org/blog/index.xml",
-        "community",
     ),
 ]
 
@@ -30,11 +24,9 @@ def clean_html(raw: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def categorize(title: str, source_name: str) -> tuple[str, str]:
+def categorize(title: str) -> tuple[str, str]:
     lower = title.lower()
-    if "camel" in source_name.lower():
-        return "Non-SAP", "community"
-    if any(k in lower for k in ("mcp", "ai ", "joule", "agent", "cointegrate")):
+    if any(k in lower for k in ("mcp", "ai ", "joule", "agent", "cointegrate", "generative")):
         return "AI & MCP", "community"
     if any(k in lower for k in ("cpi", "cloud integration", "iflow", "adapter", "groovy")):
         return "CPI", "official"
@@ -52,14 +44,14 @@ def fetch_feed(source_name: str, url: str) -> list[dict]:
 
     root = ET.fromstring(xml_bytes)
     items = []
-    for item in root.findall(".//item")[:12]:
+    for item in root.findall(".//item")[:15]:
         title = (item.findtext("title") or "").strip()
         link = (item.findtext("link") or "").strip()
         pub_date = (item.findtext("pubDate") or "").strip()
         desc = clean_html(item.findtext("description") or "")
         if not title or not link:
             continue
-        cat, group = categorize(title, source_name)
+        cat, group = categorize(title)
         items.append(
             {
                 "title": title,
@@ -76,7 +68,7 @@ def fetch_feed(source_name: str, url: str) -> list[dict]:
 
 def main() -> None:
     collected: list[dict] = []
-    for source_name, url, _ in RSS_FEEDS:
+    for source_name, url in RSS_FEEDS:
         try:
             collected.extend(fetch_feed(source_name, url))
         except Exception as exc:
@@ -88,7 +80,7 @@ def main() -> None:
         "items": collected,
     }
     OUTPUT_PATH.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"Wrote {len(collected)} updates to {OUTPUT_PATH}")
+    print(f"Wrote {len(collected)} SAP Integration Suite updates to {OUTPUT_PATH}")
 
 
 if __name__ == "__main__":
