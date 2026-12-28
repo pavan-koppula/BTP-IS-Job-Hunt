@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import html as html_lib
 import json
 import os
 import re
@@ -56,7 +57,20 @@ CSV_HEADERS = [
     "Notes",
 ]
 
-MATCH_ORDER = {"Strong Match": 0, "Suitable Match": 1, "Stretch Match": 2}
+MATCH_ORDER = {"Strong Match": 0, "Suitable Match": 1}
+
+GREENHOUSE_PORTALS = [
+    {"company": "Celonis", "portal": "Greenhouse (Celonis)", "slug": "celonis"},
+    {"company": "Trintech", "portal": "Greenhouse (Trintech)", "slug": "trintech"},
+    {"company": "Coupa", "portal": "Greenhouse (Coupa)", "slug": "coupa"},
+    {"company": "Conga", "portal": "Greenhouse (Conga)", "slug": "conga"},
+    {"company": "UiPath", "portal": "Greenhouse (UiPath)", "slug": "uipath"},
+]
+
+LEVER_PORTALS = [
+    {"company": "HighRadius", "portal": "Lever (HighRadius)", "slug": "highradius"},
+    {"company": "Birlasoft", "portal": "Lever (Birlasoft)", "slug": "birlasoft"},
+]
 
 RMK_PORTALS = [
     {
@@ -91,6 +105,18 @@ SENIOR_TITLE_RE = re.compile(
     r"\b(associate director|director|vice president|vp|partner|manager|assistant manager|sr\.?\s*manager|senior manager|principal|lead\s+consultant|team\s+lead|tech\s+lead|\blead\b|architect)\b",
     re.I,
 )
+TRUNCATED_SENIOR_TITLE_RE = re.compile(
+    r"(?:\b(?:with|having|min\.?|minimum|at\s+least|over|more\s+than|exp\.?|experience)\s+(?:[5-9]|[1-2]\d)\+?(?:\s|$)|\b(?:[5-9]|[1-2]\d)\s*\+\s*(?:$|yrs?|years?|exp\b)|\b(?:[5-9]|[1-2]\d)\s*[-–]\s*(?:[5-9]|[1-2]\d)?\s*$)",
+    re.I,
+)
+SAP_ROLE_TITLE_RE = re.compile(
+    r"\b(sap|cpi|btp|integration|pi\s*/?\s*po|po\s*/?\s*pi|xi\s*/?\s*pi|iflow|middleware|api\s+management|event\s+mesh)\b",
+    re.I,
+)
+EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+IGNORED_EMAIL_PREFIXES = ("noreply", "no-reply", "donotreply", "do-not-reply")
+IGNORED_EMAIL_DOMAINS = ("example.com", "sentry.io", "wixpress.com")
+IGNORED_EMAIL_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
 INTEGRATION_TOKEN_RE = re.compile(
     r"\b(sap\s+cpi|cloud\s+integration|cloud\s+platform\s+integration|integration\s+suite|pi/po|pi\s+po|po/pi|xi/pi|iflow|sap\s+api\s+management|sap\s+event\s+mesh|sap\s+b2b|sap\s+tpm|trading\s+partner\s+management)\b",
     re.I,
@@ -207,17 +233,19 @@ def is_listing_expired(text: str) -> bool:
 
 
 def should_pre_exclude(title: str, raw_text: str) -> bool:
-    """Drop expired, senior/management, or non-Integration-Suite listings before calling Gemini."""
+    """Drop expired, senior/management, truncated senior, or non-Integration-Suite listings before calling Gemini."""
     if is_listing_expired(raw_text):
         return True
-    if SENIOR_TITLE_RE.search(title or ""):
+    if SENIOR_TITLE_RE.search(title or "") or TRUNCATED_SENIOR_TITLE_RE.search(title or ""):
+        return True
+    if title and not SAP_ROLE_TITLE_RE.search(title):
         return True
     if NON_INTEGRATION_TITLE_RE.search(title or "") and not INTEGRATION_TOKEN_RE.search(title or ""):
         return True
     combined = f"{title} {raw_text}"
-    if not INTEGRATION_TOKEN_RE.search(combined):
+    if not INTEGRATION_TOKEN_RE.search(combined) or not re.search(r"\bsap\b", combined, re.I):
         return True
-    if has_5plus_years_requirement(f"{title} {raw_text}"):
+    if has_5plus_years_requirement(combined):
         return True
     return False
 
@@ -314,6 +342,125 @@ def load_existing_tracker() -> tuple[list[dict[str, str]], set[str], set[tuple[s
     return rows, seen_urls, seen_keys
 
 
+def _compact_raw_text(full_text: str) -> str:
+    """Compact long job descriptions to <=12000 chars while preserving experience mentions."""
+    if len(full_text) <= 12000:
+        return full_text
+    exp_matches = [
+        full_text[max(0, m.start() - 60) : min(len(full_text), m.end() + 60)]
+        for m in EXP_RANGE_OR_MIN_RE.finditer(full_text)
+    ]
+    exp_tail = " | ".join(exp_matches[:10])
+    return f"{full_text[:10500]} ... {exp_tail}"[:12000]
+
+
+def extract_recruiter_emails(text: str) -> str:
+    """Extract unique recruiter/hiring email addresses from text (e.g., LinkedIn hiring posts)."""
+    seen: list[str] = []
+    for match in EMAIL_RE.findall(text or ""):
+        lower = match.lower()
+        local, _, domain = lower.partition("@")
+        if any(local.startswith(prefix) for prefix in IGNORED_EMAIL_PREFIXES):
+            continue
+        if domain in IGNORED_EMAIL_DOMAINS or domain.endswith(IGNORED_EMAIL_EXTS):
+            continue
+        if match not in seen:
+            seen.append(match)
+    return ", ".join(seen[:3])
+
+
+def parse_posted_date(value: str, reference_date: dt.date | None = None) -> dt.date | None:
+    """Parse absolute or relative Posted_Date strings into a date object, or return None."""
+    raw = (value or "").strip()
+    if not raw or "not specified" in raw.lower():
+        return None
+    iso_match = re.match(r"^(\d{4})-(\d{2})-(\d{2})", raw)
+    if iso_match:
+        try:
+            return dt.date(int(iso_match.group(1)), int(iso_match.group(2)), int(iso_match.group(3)))
+        except ValueError:
+            return None
+    for fmt in ("%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y", "%d-%m-%Y", "%m/%d/%Y"):
+        try:
+            return dt.datetime.strptime(raw, fmt).date()
+        except ValueError:
+            continue
+    rel_match = re.search(r"\b(\d+)\s+(hour|day|week|month)s?\s+ago\b", raw, re.I)
+    if rel_match:
+        ref = reference_date or dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).date()
+        amount = int(rel_match.group(1))
+        unit = rel_match.group(2).lower()
+        if unit == "hour":
+            return ref
+        if unit == "day":
+            return ref - dt.timedelta(days=amount)
+        if unit == "week":
+            return ref - dt.timedelta(days=7 * amount)
+        if unit == "month":
+            return ref - dt.timedelta(days=30 * amount)
+    return None
+
+
+def find_repost_target(
+    existing_rows: list[dict[str, str]],
+    apply_link: str,
+    company: str,
+    role_title: str,
+    location: str,
+    new_posted_date: str,
+    reference_date: dt.date | None = None,
+) -> dict[str, str] | None:
+    """Return matching Open row for safe in-place repost update (>=7 days newer), else None."""
+    new_dt = parse_posted_date(new_posted_date, reference_date)
+    if new_dt is None:
+        return None
+
+    norm_url = normalize_url(apply_link)
+    cand_key = dedup_key(company, role_title, location)
+    has_real_company = bool(cand_key[0] and cand_key[0] != "not specified")
+
+    for row in existing_rows:
+        if (row.get("Status") or "Open").strip() != "Open":
+            continue
+        row_url = normalize_url(row.get("Apply_Link") or "")
+        row_key = dedup_key(row.get("Company", ""), row.get("Role_Title", ""), row.get("Location", ""))
+        url_match = bool(norm_url and row_url and norm_url == row_url)
+        key_match = bool(has_real_company and row_key == cand_key)
+        if not (url_match or key_match):
+            continue
+        old_dt = parse_posted_date(row.get("Posted_Date") or "", reference_date)
+        if old_dt is not None and (new_dt - old_dt).days >= 7:
+            return row
+    return None
+
+
+def apply_repost_update(target_row: dict[str, str], new_data: dict[str, str], today_str: str) -> None:
+    """Update an existing Open tracker row in-place for a verified repost and mark Notes."""
+    target_row["Date_Found"] = today_str
+    target_row["Posted_Date"] = new_data.get("Posted_Date") or target_row.get("Posted_Date", "")
+    if new_data.get("Apply_Link"):
+        target_row["Apply_Link"] = new_data["Apply_Link"]
+    for field in (
+        "Work_Mode",
+        "Employment_Type",
+        "Required_Experience",
+        "Key_Skills",
+        "Match_Level",
+        "Shift_Salary",
+        "Source_Portal",
+    ):
+        val = (new_data.get(field) or "").strip()
+        if val and val != "Not specified.":
+            target_row[field] = val
+    if new_data.get("Recruiter_Contact") and not (target_row.get("Recruiter_Contact") or "").strip():
+        target_row["Recruiter_Contact"] = new_data["Recruiter_Contact"]
+
+    repost_note = f"Reposted {today_str} (new posted date: {target_row['Posted_Date']})"
+    existing_notes = (target_row.get("Notes") or "").strip()
+    if repost_note not in existing_notes:
+        target_row["Notes"] = f"{existing_notes}; {repost_note}" if existing_notes else repost_note
+
+
 def fetch_job_snippet(url: str) -> str:
     """Fetch plain-text excerpt from a job detail page, preserving experience mentions anywhere on the page."""
     try:
@@ -321,16 +468,7 @@ def fetch_job_snippet(url: str) -> str:
         resp.raise_for_status()
     except requests.RequestException:
         return ""
-    full_text = strip_html(resp.text)
-    if len(full_text) <= 12000:
-        return full_text
-    # Ensure experience requirements appearing late in long pages are always preserved for filtering & Gemini
-    exp_matches = [
-        full_text[max(0, m.start() - 60) : min(len(full_text), m.end() + 60)]
-        for m in EXP_RANGE_OR_MIN_RE.finditer(full_text)
-    ]
-    exp_tail = " | ".join(exp_matches[:10])
-    return f"{full_text[:10500]} ... {exp_tail}"[:12000]
+    return _compact_raw_text(strip_html(resp.text))
 
 
 def fetch_rmk_portal(portal_cfg: dict[str, Any], notes: list[str], seen_urls: set[str]) -> list[dict[str, str]]:
@@ -445,14 +583,7 @@ def fetch_smartrecruiters_portal(
             raw_full = " ".join(p for p in raw_parts if p)
             if should_pre_exclude(title, raw_full):
                 continue
-            if len(raw_full) <= 12000:
-                raw_text = raw_full
-            else:
-                exp_matches = [
-                    raw_full[max(0, m.start() - 60) : min(len(raw_full), m.end() + 60)]
-                    for m in EXP_RANGE_OR_MIN_RE.finditer(raw_full)
-                ]
-                raw_text = f"{raw_full[:10500]} ... {' | '.join(exp_matches[:10])}"[:12000]
+            raw_text = _compact_raw_text(raw_full)
 
             released = (item.get("releasedDate") or "")[:10] or "Not specified."
             emp_type = ((item.get("typeOfEmployment") or {}).get("label") or "Not specified.")
@@ -471,6 +602,129 @@ def fetch_smartrecruiters_portal(
     return candidates
 
 
+def fetch_greenhouse_portal(
+    cfg: dict[str, str], notes: list[str], seen_urls: set[str]
+) -> list[dict[str, str]]:
+    """Fetch India SAP integration openings from public Greenhouse JSON boards API."""
+    candidates: list[dict[str, str]] = []
+    seen_local: set[str] = set(seen_urls)
+    slug = cfg["slug"]
+    api_url = f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true"
+    try:
+        resp = requests.get(api_url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
+        resp.raise_for_status()
+        jobs = resp.json().get("jobs", [])
+    except (requests.RequestException, ValueError) as exc:
+        notes.append(f"{cfg['portal']}: {sanitize_error(str(exc))}")
+        return []
+
+    for job in jobs:
+        location = ((job.get("location") or {}).get("name") or "").strip()
+        if not is_target_india_location(location):
+            continue
+        title = (job.get("title") or "").strip()
+        if (
+            SENIOR_TITLE_RE.search(title)
+            or TRUNCATED_SENIOR_TITLE_RE.search(title)
+            or (NON_INTEGRATION_TITLE_RE.search(title) and not INTEGRATION_TOKEN_RE.search(title))
+        ):
+            continue
+        apply_url = normalize_url(job.get("absolute_url") or "")
+        if not apply_url or apply_url in seen_local:
+            continue
+        seen_local.add(apply_url)
+
+        raw_full = strip_html(html_lib.unescape(job.get("content") or ""))
+        if should_pre_exclude(title, raw_full):
+            continue
+        posted = (job.get("updated_at") or "")[:10] or "Not specified."
+        candidates.append(
+            {
+                "company": cfg["company"],
+                "role_title": title,
+                "location": location,
+                "posted_date": posted,
+                "source_portal": cfg["portal"],
+                "apply_link": apply_url,
+                "raw_text": _compact_raw_text(raw_full),
+            }
+        )
+    return candidates
+
+
+def fetch_lever_portal(
+    cfg: dict[str, str], notes: list[str], seen_urls: set[str]
+) -> list[dict[str, str]]:
+    """Fetch India SAP integration openings from public Lever JSON postings API."""
+    candidates: list[dict[str, str]] = []
+    seen_local: set[str] = set(seen_urls)
+    slug = cfg["slug"]
+    api_url = f"https://api.lever.co/v0/postings/{slug}?mode=json"
+    try:
+        resp = requests.get(api_url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
+        resp.raise_for_status()
+        postings = resp.json()
+    except (requests.RequestException, ValueError) as exc:
+        notes.append(f"{cfg['portal']}: {sanitize_error(str(exc))}")
+        return []
+
+    if not isinstance(postings, list):
+        return []
+
+    for posting in postings:
+        cats = posting.get("categories") or {}
+        location = (cats.get("location") or "").strip()
+        if not is_target_india_location(location):
+            continue
+        title = (posting.get("text") or "").strip()
+        if (
+            SENIOR_TITLE_RE.search(title)
+            or TRUNCATED_SENIOR_TITLE_RE.search(title)
+            or (NON_INTEGRATION_TITLE_RE.search(title) and not INTEGRATION_TOKEN_RE.search(title))
+        ):
+            continue
+        apply_url = normalize_url(posting.get("hostedUrl") or "")
+        if not apply_url or apply_url in seen_local:
+            continue
+        seen_local.add(apply_url)
+
+        parts: list[str] = []
+        if posting.get("descriptionPlain"):
+            parts.append(str(posting["descriptionPlain"]))
+        elif posting.get("description"):
+            parts.append(strip_html(str(posting["description"])))
+        for lst in posting.get("lists") or []:
+            if isinstance(lst, dict):
+                parts.append(str(lst.get("text") or ""))
+                parts.append(strip_html(str(lst.get("content") or "")))
+        if posting.get("additionalPlain"):
+            parts.append(str(posting["additionalPlain"]))
+        elif posting.get("additional"):
+            parts.append(strip_html(str(posting["additional"])))
+        raw_full = re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
+        if should_pre_exclude(title, raw_full):
+            continue
+
+        created_ms = posting.get("createdAt")
+        posted = "Not specified."
+        if isinstance(created_ms, (int, float)) and created_ms > 0:
+            posted = dt.datetime.fromtimestamp(created_ms / 1000, tz=dt.timezone.utc).strftime("%Y-%m-%d")
+        emp_type = (cats.get("commitment") or "Not specified.").strip() or "Not specified."
+        candidates.append(
+            {
+                "company": cfg["company"],
+                "role_title": title,
+                "location": location,
+                "employment_type": emp_type,
+                "posted_date": posted,
+                "source_portal": cfg["portal"],
+                "apply_link": apply_url,
+                "raw_text": _compact_raw_text(raw_full),
+            }
+        )
+    return candidates
+
+
 def fetch_serper_jobs(notes: list[str], seen_urls: set[str] | None = None) -> list[dict[str, str]]:
     """Optional cloud web/board/portal search when SERPER_API_KEY secret is configured."""
     api_key = os.getenv("SERPER_API_KEY", "").strip()
@@ -486,7 +740,8 @@ def fetch_serper_jobs(notes: list[str], seen_urls: set[str] | None = None) -> li
         ('("SAP BTP Integration Suite" OR "SAP CPI" OR "SAP Cloud Integration" OR "SAP PI/PO to CPI") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:foundit.in OR site:instahyre.com OR site:hirist.tech OR site:cutshort.io)', "qdr:w", 15),
         ('("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:myworkdayjobs.com OR site:boards.greenhouse.io OR site:jobs.lever.co OR site:jobs.smartrecruiters.com)', "qdr:m", 15),
         ('("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore" OR "India") (site:jobs.sap.com OR site:accenture.com OR site:infosys.com OR site:capgemini.com)', "qdr:m", 15),
-        ('("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore" OR "India") (site:tcs.com OR site:cognizant.com OR site:wipro.com OR site:hcltech.com OR site:techmahindra.com OR site:ltimindtree.com)', "qdr:m", 20),
+        ('("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore" OR "India") (site:tcs.com OR site:cognizant.com OR site:wipro.com OR site:techmahindra.com OR site:ltimindtree.com)', "qdr:m", 20),
+        ('("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore" OR "India") site:hcltech.com', "qdr:m", 15),
         ('("SAP CPI" OR "SAP Integration Suite") ("Hyderabad" OR "Bengaluru" OR "Bangalore") (site:siemens.com OR site:novartis.com OR site:se.com OR site:shell.com OR site:unilever.com OR site:abb.com OR site:honeywell.com OR site:eursap.eu OR site:redglobal.com)', "qdr:m", 15),
         ('("hiring" OR "looking for" OR "opening" OR "urgent requirement" OR "share your resume") ("SAP CPI" OR "SAP BTP Integration Suite" OR "SAP Cloud Integration") ("Hyderabad" OR "Bengaluru" OR "Bangalore") -"open to work" -"seeking" -"my resume" -"training" (site:linkedin.com/posts OR site:linkedin.com/feed/update)', "qdr:w", 15),
     ]
@@ -534,16 +789,23 @@ def fetch_serper_jobs(notes: list[str], seen_urls: set[str] | None = None) -> li
             combined_text = f"{snippet} {detail_text}".strip()
             if detail_text and should_pre_exclude(title, combined_text):
                 continue
-            if not detail_text and (SENIOR_TITLE_RE.search(title) or has_5plus_years_requirement(combined_text)):
+            if not detail_text and (
+                SENIOR_TITLE_RE.search(title)
+                or TRUNCATED_SENIOR_TITLE_RE.search(title)
+                or has_5plus_years_requirement(combined_text)
+            ):
                 continue
+            portal_label = infer_portal(link)
+            recruiter_contact = extract_recruiter_emails(combined_text) if portal_label == "LinkedIn Post" else ""
             candidates.append(
                 {
                     "company": "Not specified.",
                     "role_title": title,
                     "location": "Not specified.",
                     "posted_date": item.get("date") or "Not specified.",
-                    "source_portal": infer_portal(link),
+                    "source_portal": portal_label,
                     "apply_link": link,
+                    "recruiter_contact": recruiter_contact,
                     "raw_text": combined_text[:12000],
                 }
             )
@@ -631,7 +893,7 @@ def resolve_gemini_models(api_key: str) -> list[str]:
 
 
 def validate_classified_item(parsed: dict[str, Any], raw_text: str = "") -> dict[str, Any] | None:
-    """Apply strict <= 4 years cap and India target-location post-filtering."""
+    """Apply strict <= 4 years cap, SAP Integration role check, and India target-location post-filtering."""
     min_years = parsed.get("min_years")
     req_exp = parsed.get("required_experience") or ""
     if isinstance(min_years, (int, float)) and min_years >= 5:
@@ -641,12 +903,18 @@ def validate_classified_item(parsed: dict[str, Any], raw_text: str = "") -> dict
     if not parsed.get("relevant") or parsed.get("match_level") == "Exclude":
         return None
     role_title = parsed.get("role_title") or ""
-    if SENIOR_TITLE_RE.search(role_title):
+    if SENIOR_TITLE_RE.search(role_title) or TRUNCATED_SENIOR_TITLE_RE.search(role_title):
+        return None
+    if not SAP_ROLE_TITLE_RE.search(role_title):
         return None
     if NON_INTEGRATION_TITLE_RE.search(role_title) and not INTEGRATION_TOKEN_RE.search(role_title):
         return None
+    if not re.search(r"\bsap\b", f"{role_title} {parsed.get('key_skills', '')} {raw_text}", re.I):
+        return None
     if isinstance(min_years, (int, float)) and 4 <= min_years < 5:
-        parsed["match_level"] = "Stretch Match"
+        parsed["match_level"] = "Suitable Match"
+    elif parsed.get("match_level") not in ("Strong Match", "Suitable Match"):
+        parsed["match_level"] = "Suitable Match"
     if not is_target_india_location(parsed.get("location", "")):
         return None
     return parsed
@@ -678,7 +946,7 @@ Return ONLY a valid JSON array with one object per input item (matching its "idx
     "key_skills": "comma-separated relevant SAP integration skills",
     "posted_date": "string or 'Not specified.'",
     "shift_salary": "shift and/or salary if stated, else 'Not specified.'",
-    "match_level": "Strong Match | Suitable Match | Stretch Match | Exclude",
+    "match_level": "Strong Match | Suitable Match | Exclude",
     "reason": "short 1-line note"
   }}
 ]
@@ -693,9 +961,8 @@ Rules:
 - Experience rule (STRICT max 4 years cap; >= 5 years excluded):
   - Prioritize 2-3 years (1-3, 2-3, 2-4, 3-5, min <= 3).
   - If minimum required years >= 5 (e.g., 5+, 5-7, 5-8, 5-10, 6-9, 7+, 8+ years), set match_level="Exclude" and relevant=false.
-  - If minimum required years == 4 (e.g., 4+, 4-6 years), set match_level="Stretch Match".
-  - Strong Match = direct SAP BTP Integration Suite or CPI role accepting 2-3 yrs (min <= 3).
-  - Suitable Match = aligned SAP CPI / Integration Suite role with unspecified experience (Consultant/Developer-level, not Lead/Senior/Manager).
+  - Strong Match = direct SAP BTP Integration Suite or CPI role accepting <= 3 yrs (min <= 3).
+  - Suitable Match = aligned SAP CPI / Integration Suite role accepting up to 4 yrs max (e.g., 4+, 4-6 years) OR unspecified experience (Consultant/Developer-level, not Lead/Senior/Manager).
 - Do NOT filter out by salary or shift. Mark unavailable fields as "Not specified.".
 
 Candidates:
@@ -828,7 +1095,10 @@ def write_tracker_csv(rows: list[dict[str, str]]) -> None:
 
 
 def build_daily_report(
-    today_str: str, new_rows: list[dict[str, str]], notes: list[str]
+    today_str: str,
+    new_rows: list[dict[str, str]],
+    notes: list[str],
+    reposted_rows: list[dict[str, str]] | None = None,
 ) -> str:
     """Format the 9-column Daily Report markdown."""
     ordered = sorted(
@@ -841,7 +1111,7 @@ def build_daily_report(
 
     strong_n = sum(1 for r in ordered if r.get("Match_Level") == "Strong Match")
     suitable_n = sum(1 for r in ordered if r.get("Match_Level") == "Suitable Match")
-    stretch_n = sum(1 for r in ordered if r.get("Match_Level") == "Stretch Match")
+    reposted_list = reposted_rows or []
 
     lines = [
         f"# Daily SAP BTP Integration Suite Job Report — {today_str}",
@@ -849,9 +1119,10 @@ def build_daily_report(
         f"- **Total new vacancies:** {len(ordered)}",
         f"- **Strong matches:** {strong_n}",
         f"- **Suitable matches:** {suitable_n}",
-        f"- **Stretch matches:** {stretch_n}",
-        "",
     ]
+    if reposted_list:
+        lines.append(f"- **Reposted vacancies updated in-place:** {len(reposted_list)}")
+    lines.append("")
 
     if not ordered:
         lines.append("No new matching SAP BTP Integration Suite roles found today.")
@@ -871,6 +1142,24 @@ def build_daily_report(
                 f"{r['Match_Level']} | {link} |"
             )
 
+    if reposted_list:
+        lines.extend(
+            [
+                "",
+                "## Reposted Vacancies (Updated In-Place)",
+                "",
+                "| Role & Company | Location | Posted Date | Match Level | Notes | Apply Link |",
+                "|---|---|---|---|---|---|",
+            ]
+        )
+        for r in reposted_list:
+            role_comp = f"{r['Role_Title']} — {r['Company']}".replace("|", "/")
+            link = f"[Apply ({r['Source_Portal']})]({r['Apply_Link']})"
+            notes_col = (r.get("Notes") or "").replace("|", "/")
+            lines.append(
+                f"| {role_comp} | {r['Location']} | {r['Posted_Date']} | {r['Match_Level']} | {notes_col} | {link} |"
+            )
+
     if notes:
         lines.extend(["", "## Source & Access Notes"])
         lines.extend(f"- {note}" for note in notes)
@@ -880,7 +1169,8 @@ def build_daily_report(
 
 def main() -> int:
     """Run multi-portal cloud job discovery, Gemini batch filtering, persistence, and report generation."""
-    today_str = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
+    today_dt = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).date()
+    today_str = today_dt.strftime("%Y-%m-%d")
     notes: list[str] = []
 
     existing_rows, seen_urls, seen_keys = load_existing_tracker()
@@ -891,19 +1181,36 @@ def main() -> int:
         raw_candidates.extend(fetch_rmk_portal(portal_cfg, notes, seen_urls))
     for sr_cfg in SMARTRECRUITERS_PORTALS:
         raw_candidates.extend(fetch_smartrecruiters_portal(sr_cfg, notes, seen_urls))
+    for gh_cfg in GREENHOUSE_PORTALS:
+        raw_candidates.extend(fetch_greenhouse_portal(gh_cfg, notes, seen_urls))
+    for lv_cfg in LEVER_PORTALS:
+        raw_candidates.extend(fetch_lever_portal(lv_cfg, notes, seen_urls))
     raw_candidates.extend(fetch_serper_jobs(notes, seen_urls))
 
-    # Deduplicate by URL before Gemini (defer company+role+location dedup until Gemini extracts real fields)
+    # Deduplicate by URL before Gemini (allow seen URLs through ONLY if >=7-day repost candidate on an Open row)
     candidates: list[dict[str, str]] = []
     pending_urls: set[str] = set()
     for cand in raw_candidates:
-        url = cand["apply_link"].strip().rstrip("/")
-        if not url or url in seen_urls or url in pending_urls:
+        url = normalize_url(cand["apply_link"])
+        if not url or url in pending_urls:
             continue
+        if url in seen_urls:
+            repost_match = find_repost_target(
+                existing_rows,
+                url,
+                cand.get("company", ""),
+                cand.get("role_title", ""),
+                cand.get("location", ""),
+                cand.get("posted_date", ""),
+                reference_date=today_dt,
+            )
+            if repost_match is None:
+                continue
         pending_urls.add(url)
         candidates.append(cand)
 
     new_rows: list[dict[str, str]] = []
+    reposted_rows: list[dict[str, str]] = []
     for start in range(0, len(candidates), BATCH_SIZE):
         batch = candidates[start : start + BATCH_SIZE]
         classified_map = classify_batch_with_gemini(batch, notes)
@@ -912,36 +1219,52 @@ def main() -> int:
             if not classified:
                 continue
 
-            url = cand["apply_link"].strip().rstrip("/")
-            final_key = dedup_key(
-                classified.get("company", cand["company"]),
-                classified.get("role_title", cand["role_title"]),
-                classified.get("location", cand["location"]),
-            )
-            if url in seen_urls or final_key in seen_keys:
-                continue
-
+            url = normalize_url(cand["apply_link"])
+            company = classified.get("company") or cand["company"]
+            role_title = classified.get("role_title") or cand["role_title"]
+            location = classified.get("location") or cand["location"]
+            posted_date = classified.get("posted_date") or cand["posted_date"] or "Not specified."
             emp_type = classified.get("employment_type") or cand.get("employment_type") or "Not specified."
             row = {
                 "Date_Found": today_str,
-                "Company": classified.get("company") or cand["company"],
-                "Role_Title": classified.get("role_title") or cand["role_title"],
-                "Location": classified.get("location") or cand["location"],
+                "Company": company,
+                "Role_Title": role_title,
+                "Location": location,
                 "Work_Mode": classified.get("work_mode") or "Not specified.",
                 "Employment_Type": emp_type,
                 "Required_Experience": classified.get("required_experience") or "Not specified (check seniority)",
                 "Key_Skills": classified.get("key_skills") or "SAP BTP Integration Suite",
-                "Posted_Date": classified.get("posted_date") or cand["posted_date"] or "Not specified.",
+                "Posted_Date": posted_date,
                 "Match_Level": classified.get("match_level") or "Suitable Match",
                 "Shift_Salary": classified.get("shift_salary") or "Not specified.",
                 "Source_Portal": cand["source_portal"],
                 "Apply_Link": url,
                 "Status": "Open",
                 "Applied_Date": "",
-                "Recruiter_Contact": "",
+                "Recruiter_Contact": cand.get("recruiter_contact", ""),
                 "Next_Follow_Up": "",
                 "Notes": classified.get("reason") or "",
             }
+
+            repost_target = find_repost_target(
+                existing_rows,
+                url,
+                company,
+                role_title,
+                location,
+                posted_date,
+                reference_date=today_dt,
+            )
+            if repost_target is not None:
+                apply_repost_update(repost_target, row, today_str)
+                if repost_target not in reposted_rows:
+                    reposted_rows.append(repost_target)
+                continue
+
+            final_key = dedup_key(company, role_title, location)
+            if url in seen_urls or final_key in seen_keys:
+                continue
+
             new_rows.append(row)
             seen_urls.add(url)
             seen_keys.add(final_key)
@@ -951,7 +1274,7 @@ def main() -> int:
     update_dashboard_html(combined, len(new_rows))
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    report_md = build_daily_report(today_str, new_rows, notes)
+    report_md = build_daily_report(today_str, new_rows, notes, reposted_rows=reposted_rows)
     (REPORTS_DIR / f"{today_str}.md").write_text(report_md, encoding="utf-8")
 
     summary_path = os.getenv("GITHUB_STEP_SUMMARY", "").strip()
