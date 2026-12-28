@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAP BTP Integration Suite Hub — Official Portal &amp; AI Radar</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --shell: #ffffff;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --text: #132235;
+      --muted: #5a6e85;
+      --brand: #0070f2;
+      --brand-dark: #0054b8;
+      --brand-soft: rgba(0, 112, 242, 0.10);
+      --border: #dfe5ec;
+      --shadow: 0 2px 10px rgba(19, 34, 53, 0.06), 0 0 1px rgba(19, 34, 53, 0.12);
+      --shadow-hover: 0 10px 28px rgba(0, 112, 242, 0.12), 0 0 1px rgba(0, 112, 242, 0.25);
+      --green: #16803c;
+      --green-soft: #e7f6ec;
+      --purple: #6b46c1;
+      --purple-soft: #f3efff;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --teal: #0f766e;
+      --teal-soft: #e6f7f5;
+      --radius: 14px;
+    }
+
+    html.dark {
+      --bg: #0f141a;
+      --shell: #161d26;
+      --surface: #1b242f;
+      --surface-alt: #212c39;
+      --text: #edf2f7;
+      --muted: #94a7bd;
+      --brand: #4db1ff;
+      --brand-dark: #7bc6ff;
+      --brand-soft: rgba(77, 177, 255, 0.15);
+      --border: #2a3746;
+      --shadow: 0 4px 16px rgba(0, 0, 0, 0.35), 0 0 1px rgba(255, 255, 255, 0.06);
+      --shadow-hover: 0 12px 30px rgba(0, 0, 0, 0.5), 0 0 1px rgba(77, 177, 255, 0.35);
+      --green: #4ade80;
+      --green-soft: rgba(74, 222, 128, 0.14);
+      --purple: #b794f4;
+      --purple-soft: rgba(183, 148, 244, 0.15);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.15);
+      --teal: #2dd4bf;
+      --teal-soft: rgba(45, 212, 191, 0.14);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "72", "Segoe UI", Inter, system-ui, -apple-system, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    /* SAP Fiori Horizon Shell Bar */
+    .shell-bar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: var(--shell);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+    .shell-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .sap-badge {
+      background: linear-gradient(135deg, #0070f2 0%, #003ea6 100%);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 0.85rem;
+      letter-spacing: 0.05em;
+      padding: 5px 11px;
+      border-radius: 7px;
+      flex-shrink: 0;
+    }
+    .shell-title {
+      font-size: 1.02rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .shell-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 500;
+      display: block;
+    }
+
+    .shell-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-wrap input {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 7px 12px 7px 32px;
+      font-size: 0.84rem;
+      width: 220px;
+      outline: none;
+      transition: width 0.2s ease, border-color 0.15s ease;
+    }
+    .search-wrap input:focus {
+      border-color: var(--brand);
+      width: 270px;
+    }
+    .search-wrap .ico {
+      position: absolute;
+      left: 10px;
+      color: var(--muted);
+      font-size: 0.85rem;
+      pointer-events: none;
+    }
+
+    .btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 13px;
+      border-radius: 9px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--brand); color: var(--brand); }
+    .btn-primary {
+      background: var(--brand);
+      color: #ffffff;
+      border-color: var(--brand);
+    }
+    html.dark .btn-primary { color: #0b141d; }
+    .btn-primary:hover { background: var(--brand-dark); border-color: var(--brand-dark); color: #ffffff; }
+    html.dark .btn-primary:hover { color: #0b141d; }
+
+    /* Sub-header / Navigation Bar */
+    .nav-bar {
+      background: var(--shell);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      overflow-x: auto;
+    }
+    .tabs { display: flex; gap: 4px; }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      color: var(--muted);
+      padding: 13px 15px;
+      font-size: 0.87rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--brand); }
+    .tab-btn.active { color: var(--brand); border-bottom-color: var(--brand); }
+    .badge {
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .sync-pill {
+      font-size: 0.76rem;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      display: inline-block;
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    /* Hero / Official Portal Banner */
+    .hero {
+      background: linear-gradient(135deg, var(--brand-soft) 0%, var(--surface) 60%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      margin-bottom: 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      box-shadow: var(--shadow);
+    }
+    .hero h1 { margin: 0 0 4px; font-size: 1.25rem; font-weight: 800; }
+    .hero p { margin: 0; font-size: 0.86rem; color: var(--muted); }
+    .hero-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* Portal Grid (Grouped Official-Style Cards) */
+    .portal-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 18px;
+    }
+    .col-6 { grid-column: span 6; }
+    .col-4 { grid-column: span 4; }
+    .col-12 { grid-column: span 12; }
+    @media (max-width: 1024px) {
+      .col-6, .col-4 { grid-column: span 6; }
+    }
+    @media (max-width: 720px) {
+      .col-6, .col-4 { grid-column: span 12; }
+      .search-wrap input { width: 145px; }
+      .search-wrap input:focus { width: 180px; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .card:hover {
+      box-shadow: var(--shadow-hover);
+      border-color: rgba(0, 112, 242, 0.35);
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-title { margin: 0; font-size: 1.02rem; font-weight: 700; }
+    .card-sub { margin: 2px 0 0; font-size: 0.79rem; color: var(--muted); }
+    .card-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.15rem;
+      flex-shrink: 0;
+    }
+
+    /* Subcategory Groups Inside a Card */
+    .subcat-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .subcat-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .link-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip-link {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .chip-link:hover {
+      background: var(--brand-soft);
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    /* Feed Items Inside Cards & Updates Tab */
+    .mini-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .mini-item {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      text-decoration: none;
+      color: inherit;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .mini-item:hover {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+    }
+    .mini-item-title { font-size: 0.86rem; font-weight: 700; margin: 0 0 3px; }
+    .mini-item-meta { font-size: 0.74rem; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
+    .pill-blue { background: var(--brand-soft); color: var(--brand); }
+    .pill-green { background: var(--green-soft); color: var(--green); }
+    .pill-purple { background: var(--purple-soft); color: var(--purple); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); }
+    .pill-teal { background: var(--teal-soft); color: var(--teal); }
+
+    /* Filter Chips */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+    .filter-chip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .filter-chip:hover, .filter-chip.active {
+      background: var(--brand-soft);
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    /* Built-in CPI Tools Workbench */
+    .workbench {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 800px) { .workbench { grid-template-columns: 1fr; } }
+    textarea.code-box {
+      width: 100%;
+      min-height: 260px;
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 0.82rem;
+      resize: vertical;
+      outline: none;
+    }
+    textarea.code-box:focus { border-color: var(--brand); }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- SAP Fiori Horizon Shell Bar -->
+  <header class="shell-bar">
+    <div class="shell-brand">
+      <div class="sap-badge">SAP</div>
+      <div class="shell-title">
+        BTP Integration Suite Hub
+        <span class="shell-sub">Official Portal Layout &bull; Daily Live Sync &bull; AI Accelerators</span>
+      </div>
+    </div>
+    <div class="shell-controls">
+      <div class="search-wrap">
+        <span class="ico">&#128269;</span>
+        <input id="globalSearch" type="text" placeholder="Search updates, tools, links..." />
+      </div>
+      <button class="btn" id="themeToggle">&#127769; Theme</button>
+      <a class="btn" href="index.html">Job Tracker</a>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <nav class="nav-bar">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="portal">Portal Overview</button>
+      <button class="tab-btn" data-tab="updates">
+        Daily Radar Feed <span class="badge" id="feedBadge">0</span>
+      </button>
+      <button class="tab-btn" data-tab="workbench">Built-in CPI Tools</button>
+    </div>
+    <div class="sync-pill">
+      <span class="dot"></span>
+      <span id="syncStatus">Ready</span>
+    </div>
+  </nav>
+
+  <main class="container">
+
+    <!-- TAB 1: OFFICIAL PORTAL OVERVIEW (Grouped Tiles with Subcategories) -->
+    <section id="tab-portal" class="tab-panel">
+      <div class="hero">
+        <div>
+          <h1>SAP BTP Integration Suite — Unified Command Center</h1>
+          <p>Official SAP Integration Suite updates, Community &amp; AI/MCP radar, CoIntegrate &amp; accelerators, free CPI tools, and migration hub.</p>
+        </div>
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="refreshAllBtn">&#8635; Sync Live Updates</button>
+          <button class="btn" data-jump="workbench">&#9881;&#65039; Open Built-in Converters</button>
+        </div>
+      </div>
+
+      <div class="portal-grid" id="portalGrid">
+
+        <!-- TILE 1: SAP Official Integration Suite Updates (Grouped All-in-One) -->
+        <article class="card col-6" data-search="sap official integration suite cpi api management event mesh integration advisor edge cell joule">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">1. SAP Official Integration Suite Updates</h2>
+              <p class="card-sub">CPI, API Management, Event Mesh, Integration Advisor, Edge Cell &amp; Joule</p>
+            </div>
+            <div class="card-icon">&#128240;</div>
+          </div>
+
+          <div class="subcat-group">
+            <span class="subcat-label">Subcategories</span>
+            <div class="link-list" id="officialSubcats">
+              <button class="chip-link" data-official-filter="all">All Official</button>
+              <button class="chip-link" data-official-filter="CPI">Cloud Integration (CPI)</button>
+              <button class="chip-link" data-official-filter="API &amp; Event">API Mgmt &amp; Event Mesh</button>
+              <button class="chip-link" data-official-filter="Hybrid">Edge Cell &amp; AI</button>
+            </div>
+          </div>
+
+          <div class="mini-feed" id="officialMiniFeed"></div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:auto;">
+            <span class="pill pill-green">Daily Live Sync</span>
+            <button class="btn" data-jump="updates">View All Updates &rarr;</button>
+          </div>
+        </article>
+
+        <!-- TILE 2: Community, AI Agents, MCP & Non-SAP Radar -->
+        <article class="card col-6" data-search="community blogs linkedin github ai agents mcp server mulesoft boomi camel n8n solace">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">2. Community, AI Agents &amp; MCP Radar</h2>
+              <p class="card-sub">SAP Community, LinkedIn/GitHub posts, MCP Servers &amp; Non-SAP Innovations</p>
+            </div>
+            <div class="card-icon">&#129302;</div>
+          </div>
+
+          <div class="mini-feed" id="communityMiniFeed"></div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:auto;">
+            <span class="pill pill-purple">AI &amp; Global Radar</span>
+            <button class="btn" data-jump="updates">Open Full Radar &rarr;</button>
+          </div>
+        </article>
+
+        <!-- TILE 3: AI Integration Accelerators & Pure BTP Add-ons -->
+        <article class="card col-4" data-search="cointegrate cointegration figaf cpilint mcp gateway joule studio ai accelerator">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">3. AI Accelerators &amp; BTP Add-ons</h2>
+              <p class="card-sub">Pure SAP BTP Integration Suite AI builders &amp; accelerators</p>
+            </div>
+            <div class="card-icon">&#10024;</div>
+          </div>
+
+          <div class="subcat-group">
+            <span class="subcat-label">AI Builders &amp; MCP Servers</span>
+            <div class="link-list">
+              <a class="chip-link" href="https://www.cointegrate.ai/" target="_blank" rel="noopener">CoIntegrate (AI for CPI) &nearr;</a>
+              <a class="chip-link" href="https://github.com/SAP-samples/integration-mcp-gateway" target="_blank" rel="noopener">SAP MCP Gateway &nearr;</a>
+              <a class="chip-link" href="https://help.sap.com/docs/joule" target="_blank" rel="noopener">SAP Joule &amp; Joule Studio &nearr;</a>
+            </div>
+          </div>
+
+          <div class="subcat-group">
+            <span class="subcat-label">Testing, Linting &amp; CI/CD</span>
+            <div class="link-list">
+              <a class="chip-link" href="https://figaf.com/" target="_blank" rel="noopener">Figaf (DevOps &amp; Test) &nearr;</a>
+              <a class="chip-link" href="https://github.com/mwittrock/cpilint" target="_blank" rel="noopener">CPILint &nearr;</a>
+              <a class="chip-link" href="https://github.com/SAP/cicd-actions-for-sap-integration-suite" target="_blank" rel="noopener">SAP CI/CD Actions &nearr;</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- TILE 4: Official SAP Quick Links Hub -->
+        <article class="card col-4" data-search="sap developer portal accelerator hub btp trial subaccount help learning community roadmap trust center">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">4. Official SAP Quick Links</h2>
+              <p class="card-sub">One-click jump to all official SAP BTP &amp; Integration portals</p>
+            </div>
+            <div class="card-icon">&#128279;</div>
+          </div>
+
+          <div class="subcat-group">
+            <span class="subcat-label">Build &amp; Cockpit</span>
+            <div class="link-list">
+              <a class="chip-link" href="https://developers.sap.com/" target="_blank" rel="noopener">Developer Portal &nearr;</a>
+              <a class="chip-link" href="https://api.sap.com/" target="_blank" rel="noopener">Accelerator Hub &nearr;</a>
+              <a class="chip-link" href="https://account.hanatrial.ondemand.com/" target="_blank" rel="noopener">BTP Trial / Cockpit &nearr;</a>
+              <a class="chip-link" href="https://www.sap.com/about/trust-center/cloud-service-status.html" target="_blank" rel="noopener">Trust Center &nearr;</a>
+            </div>
+          </div>
+
+          <div class="subcat-group">
+            <span class="subcat-label">Docs, Learning &amp; Community</span>
+            <div class="link-list">
+              <a class="chip-link" href="https://help.sap.com/docs/integration-suite" target="_blank" rel="noopener">SAP Help (IS) &nearr;</a>
+              <a class="chip-link" href="https://help.sap.com/docs/integration-suite/sap-integration-suite/what-s-new-in-sap-integration-suite" target="_blank" rel="noopener">What's New &nearr;</a>
+              <a class="chip-link" href="https://learning.sap.com/" target="_blank" rel="noopener">SAP Learning &nearr;</a>
+              <a class="chip-link" href="https://community.sap.com/topics/integration-suite" target="_blank" rel="noopener">SAP Community &nearr;</a>
+              <a class="chip-link" href="https://roadmapexplorer.sap.com/" target="_blank" rel="noopener">Roadmap Explorer &nearr;</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- TILE 5: SAP CPI Free Tools (No-Login) & Migration Hub -->
+        <article class="card col-4" data-search="cpi tools xml json xsd wsdl xslt groovy converter free no login pi po neo migration">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">5. CPI Free Tools &amp; Migration</h2>
+              <p class="card-sub">No-login converters + PI/PO &amp; Neo to Cloud Foundry guides</p>
+            </div>
+            <div class="card-icon">&#128736;&#65039;</div>
+          </div>
+
+          <div class="subcat-group">
+            <span class="subcat-label">Built-in Instant Tools (Zero Login)</span>
+            <div class="link-list">
+              <button class="chip-link" data-tool="xml2json">XML &harr; JSON</button>
+              <button class="chip-link" data-tool="xml2xsd">XML &rarr; XSD</button>
+              <button class="chip-link" data-tool="base64">Base64 / JWT</button>
+            </div>
+          </div>
+
+          <div class="subcat-group">
+            <span class="subcat-label">Curated Free External Tools &amp; Migration</span>
+            <div class="link-list">
+              <a class="chip-link" href="https://www.freeformatter.com/xsd-generator.html" target="_blank" rel="noopener">FreeFormatter XSD &nearr;</a>
+              <a class="chip-link" href="https://xsltfiddle.liberty-development.net/" target="_blank" rel="noopener">XSLT Fiddle &nearr;</a>
+              <a class="chip-link" href="https://help.sap.com/docs/integration-suite/sap-integration-suite/migration-assessment" target="_blank" rel="noopener">PI/PO Migration &nearr;</a>
+              <a class="chip-link" href="https://help.sap.com/docs/cloud-integration/sap-cloud-integration/migrating-from-neo-to-multi-cloud-environment" target="_blank" rel="noopener">Neo &rarr; CF Guide &nearr;</a>
+            </div>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- TAB 2: DAILY RADAR FEED -->
+    <section id="tab-updates" class="tab-panel hidden">
+      <div class="hero">
+        <div>
+          <h1>Daily Global Integration Radar</h1>
+          <p id="feedSummaryText">Live synced updates across SAP Integration Suite, CPI, AI/MCP, and enterprise middleware.</p>
+        </div>
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="refreshFeedBtn">&#8635; Fetch Live Feed</button>
+        </div>
+      </div>
+
+      <div class="filter-bar" id="radarFilters">
+        <button class="filter-chip active" data-cat="all">All</button>
+        <button class="filter-chip" data-cat="CPI">Cloud Integration (CPI)</button>
+        <button class="filter-chip" data-cat="Release">Official What's New</button>
+        <button class="filter-chip" data-cat="AI &amp; MCP">AI Agents &amp; MCP</button>
+        <button class="filter-chip" data-cat="Blog">Community Blogs</button>
+        <button class="filter-chip" data-cat="Non-SAP">Non-SAP Innovations</button>
+      </div>
+
+      <div class="mini-feed" id="fullRadarList"></div>
+    </section>
+
+    <!-- TAB 3: BUILT-IN CPI TOOLS WORKBENCH -->
+    <section id="tab-workbench" class="tab-panel hidden">
+      <div class="hero">
+        <div>
+          <h1>Built-in CPI Developer Workbench (100% Free &amp; Offline)</h1>
+          <p>Instant XML &harr; JSON, XML &rarr; XSD generation, and Base64/JWT decoding directly in your browser without any login.</p>
+        </div>
+        <div class="hero-actions">
+          <select id="toolSelector" class="btn">
+            <option value="xml2json">XML &rarr; JSON Converter</option>
+            <option value="json2xml">JSON &rarr; XML Converter</option>
+            <option value="xml2xsd">XML &rarr; XSD Generator</option>
+            <option value="b64decode">Base64 / JWT Decode</option>
+          </select>
+          <button class="btn btn-primary" id="runToolBtn">Convert</button>
+          <button class="btn" id="sampleToolBtn">Load Sample</button>
+        </div>
+      </div>
+
+      <div class="workbench">
+        <div class="card">
+          <div class="card-header">
+            <div><h2 class="card-title">Input Payload</h2><p class="card-sub">Paste XML, JSON, or Base64/JWT</p></div>
+          </div>
+          <textarea id="toolInput" class="code-box" placeholder="Paste your XML, JSON, or encoded string here..."></textarea>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div><h2 class="card-title">Output Result</h2><p class="card-sub">Generated output ready for CPI</p></div>
+            <button class="btn" id="copyOutputBtn">Copy</button>
+          </div>
+          <textarea id="toolOutput" class="code-box" readonly placeholder="Result will appear here..."></textarea>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const BASELINE_UPDATES = [
+      {
+        title: "SAP Integration Suite — What's New & Monthly Feature Drops",
+        category: "Release",
+        group: "official",
+        source: "SAP Help Portal",
+        date: "Official Channel",
+        summary: "Monthly official release notes for Cloud Integration (CPI), API Management, Event Mesh, Integration Advisor, and Edge Integration Cell.",
+        url: "https://help.sap.com/docs/integration-suite/sap-integration-suite/what-s-new-in-sap-integration-suite"
+      },
+      {
+        title: "Cloud Integration 6.85.93 (Increment 2610): External Logging & OFTP2 Updates",
+        category: "CPI",
+        group: "official",
+        source: "SAP Cloud Integration",
+        date: "Dec 2026",
+        summary: "Includes skip external logging validation flag, out-of-message timestamp fixes, CF deployment upload stability, and ZEN token exchange.",
+        url: "https://help.sap.com/docs/cloud-integration"
+      },
+      {
+        title: "SAP Integration Suite MCP Gateway (SAP-samples/integration-mcp-gateway)",
+        category: "AI & MCP",
+        group: "community",
+        source: "GitHub / SAP Samples",
+        date: "AI & MCP",
+        summary: "Expose governed SAP Integration Suite APIs and iFlows as Model Context Protocol (MCP) tools for AI agents with OAuth & principal propagation.",
+        url: "https://github.com/SAP-samples/integration-mcp-gateway"
+      },
+      {
+        title: "CoIntegrate — AI Accelerator for SAP BTP Integration Suite",
+        category: "AI & MCP",
+        group: "community",
+        source: "CoIntegrate",
+        date: "AI Accelerator",
+        summary: "Purpose-built AI assistant for SAP BTP Integration Suite consultants to accelerate iFlow design, Groovy scripting, and mapping.",
+        url: "https://www.cointegrate.ai/"
+      },
+      {
+        title: "Edge Integration Cell & Hybrid Kubernetes Runtime (AKS, EKS, OpenShift)",
+        category: "Hybrid",
+        group: "official",
+        source: "SAP Help Portal",
+        date: "Official Runtime",
+        summary: "Customer-managed hybrid runtime supporting up to 48h offline processing and central cloud lifecycle management.",
+        url: "https://help.sap.com/docs/integration-suite/sap-integration-suite/edge-integration-cell"
+      },
+      {
+        title: "Apache Camel 4.24.0 & Upgrade Guide Navigation (Dec 28, 2026)",
+        category: "Non-SAP",
+        group: "community",
+        source: "Apache Camel",
+        date: "2026-12-28",
+        summary: "Camel 4.x upgrade guide impact summaries plus Camel 4.24.0 deterministic simulation testing and built-in CVE auditing.",
+        url: "https://camel.apache.org/blog/"
+      },
+      {
+        title: "Boomi Flex Runtime & MCP Server Connector GA",
+        category: "Non-SAP",
+        group: "community",
+        source: "Boomi Enterprise",
+        date: "Dec 2026",
+        summary: "Deploy AI agents on customer Kubernetes clusters and expose integration processes as MCP tools for AI assistants.",
+        url: "https://boomi.com/"
+      }
+    ];
+
+    let allUpdates = [...BASELINE_UPDATES];
+    let officialSubFilter = "all";
+    let radarCatFilter = "all";
+
+    // Theme Toggle
+    const htmlEl = document.documentElement;
+    const themeBtn = document.getElementById("themeToggle");
+    function setTheme(dark) {
+      htmlEl.classList.toggle("dark", dark);
+      themeBtn.innerHTML = dark ? "&#9728;&#65039; Light" : "&#127769; Dark";
+      localStorage.setItem("sap_hub_theme", dark ? "dark" : "light");
+    }
+    setTheme(localStorage.getItem("sap_hub_theme") === "dark");
+    themeBtn.addEventListener("click", () => setTheme(!htmlEl.classList.contains("dark")));
+
+    // Tab Switching
+    const tabBtns = document.querySelectorAll(".tab-btn");
+    const tabPanels = document.querySelectorAll(".tab-panel");
+    function switchTab(name) {
+      tabBtns.forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+      tabPanels.forEach(p => p.classList.toggle("hidden", p.id !== `tab-${name}`));
+    }
+    tabBtns.forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    document.querySelectorAll("[data-jump]").forEach(el => {
+      el.addEventListener("click", () => switchTab(el.dataset.jump));
+    });
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function pillClass(cat) {
+      if (cat === "CPI") return "pill-teal";
+      if (cat === "Release") return "pill-green";
+      if (cat === "AI & MCP") return "pill-purple";
+      if (cat === "Non-SAP") return "pill-amber";
+      return "pill-blue";
+    }
+
+    function renderAll() {
+      const q = document.getElementById("globalSearch").value.trim().toLowerCase();
+      document.getElementById("feedBadge").textContent = allUpdates.length;
+
+      // Filter portal cards on search
+      document.querySelectorAll("#portalGrid .card").forEach(card => {
+        const txt = (card.textContent + " " + (card.dataset.search || "")).toLowerCase();
+        card.classList.toggle("hidden", q && !txt.includes(q));
+      });
+
+      // Official Mini Feed (Tile 1)
+      const officialItems = allUpdates.filter(u =>
+        u.group === "official" &&
+        (officialSubFilter === "all" || u.category === officialSubFilter)
+      ).slice(0, 3);
+      document.getElementById("officialMiniFeed").innerHTML = officialItems.map(u => `
+        <a class="mini-item" href="${esc(u.url)}" target="_blank" rel="noopener">
+          <div>
+            <div class="mini-item-title">${esc(u.title)}</div>
+            <div class="mini-item-meta">
+              <span class="pill ${pillClass(u.category)}">${esc(u.category)}</span>
+              <span>${esc(u.source)}</span><span>&bull;</span><span>${esc(u.date)}</span>
+            </div>
+          </div>
+          <span>&nearr;</span>
+        </a>
+      `).join("") || `<div class="mini-item"><div class="mini-item-meta">No items in this subcategory.</div></div>`;
+
+      // Community / AI / MCP Mini Feed (Tile 2)
+      const commItems = allUpdates.filter(u => u.group === "community").slice(0, 3);
+      document.getElementById("communityMiniFeed").innerHTML = commItems.map(u => `
+        <a class="mini-item" href="${esc(u.url)}" target="_blank" rel="noopener">
+          <div>
+            <div class="mini-item-title">${esc(u.title)}</div>
+            <div class="mini-item-meta">
+              <span class="pill ${pillClass(u.category)}">${esc(u.category)}</span>
+              <span>${esc(u.source)}</span><span>&bull;</span><span>${esc(u.date)}</span>
+            </div>
+          </div>
+          <span>&nearr;</span>
+        </a>
+      `).join("");
+
+      // Full Radar Feed (Tab 2)
+      const fullItems = allUpdates.filter(u => {
+        const matchCat = radarCatFilter === "all" || u.category === radarCatFilter;
+        const matchQ = !q || (u.title + " " + u.summary + " " + u.source).toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+      document.getElementById("fullRadarList").innerHTML = fullItems.map(u => `
+        <a class="mini-item" href="${esc(u.url)}" target="_blank" rel="noopener" style="padding:14px 18px;">
+          <div>
+            <div class="mini-item-meta" style="margin-bottom:5px;">
+              <span class="pill ${pillClass(u.category)}">${esc(u.category)}</span>
+              <span>${esc(u.source)}</span><span>&bull;</span><span>${esc(u.date)}</span>
+            </div>
+            <div class="mini-item-title" style="font-size:0.96rem;">${esc(u.title)}</div>
+            <div style="font-size:0.84rem; color:var(--muted); margin-top:4px;">${esc(u.summary)}</div>
+          </div>
+          <span class="btn" style="flex-shrink:0;">Open &nearr;</span>
+        </a>
+      `).join("") || `<div class="mini-item"><div class="mini-item-meta">No updates match your filter.</div></div>`;
+    }
+
+    document.querySelectorAll("[data-official-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        officialSubFilter = btn.dataset.officialFilter;
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll("#radarFilters .filter-chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#radarFilters .filter-chip").forEach(c => c.classList.remove("active"));
+        btn.classList.add("active");
+        radarCatFilter = btn.dataset.cat;
+        renderAll();
+      });
+    });
+
+    document.getElementById("globalSearch").addEventListener("input", renderAll);
+
+    // Live Sync from sap_updates.json or RSS
+    async function syncUpdates(forceLive = false) {
+      const syncEl = document.getElementById("syncStatus");
+      syncEl.textContent = "Syncing...";
+      if (!forceLive) {
+        try {
+          const res = await fetch("sap_updates.json", { cache: "no-store" });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.items) && data.items.length > 0) {
+              allUpdates = [...data.items, ...BASELINE_UPDATES];
+              syncEl.textContent = `Synced: ${data.updated_at || "Local JSON"}`;
+              renderAll();
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+      try {
+        const rssUrl = encodeURIComponent("https://community.sap.com/khhcw49343/rss/Category?category.id=technology-blog-sap&label.name=SAP+Integration+Suite");
+        const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${rssUrl}`);
+        if (res.ok) {
+          const json = await res.json();
+          if (json.status === "ok" && Array.isArray(json.items) && json.items.length > 0) {
+            const live = json.items.slice(0, 12).map(it => ({
+              title: it.title,
+              category: /cpi|cloud integration|iflow|adapter/i.test(it.title) ? "CPI" : (/ai|mcp|joule|agent/i.test(it.title) ? "AI & MCP" : "Blog"),
+              group: /release|what's new|cpi/i.test(it.title) ? "official" : "community",
+              source: "SAP Community (Live)",
+              date: (it.pubDate || "").split(" ")[0] || "Recent",
+              summary: (it.description || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) + "...",
+              url: it.link
+            }));
+            allUpdates = [...live, ...BASELINE_UPDATES];
+            syncEl.textContent = `Live: ${new Date().toLocaleTimeString()}`;
+            renderAll();
+            return;
+          }
+        }
+      } catch (_) {}
+      syncEl.textContent = `Curated (${new Date().toLocaleTimeString()})`;
+      renderAll();
+    }
+
+    document.getElementById("refreshAllBtn").addEventListener("click", () => syncUpdates(true));
+    document.getElementById("refreshFeedBtn").addEventListener("click", () => syncUpdates(true));
+
+    // Built-in CPI Tools Workbench Logic
+    const toolSel = document.getElementById("toolSelector");
+    const toolIn = document.getElementById("toolInput");
+    const toolOut = document.getElementById("toolOutput");
+
+    document.querySelectorAll("[data-tool]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const t = btn.dataset.tool;
+        toolSel.value = t === "base64" ? "b64decode" : t;
+        switchTab("workbench");
+      });
+    });
+
+    function xmlNodeToObj(node) {
+      if (node.nodeType === 3) return node.nodeValue.trim();
+      const obj = {};
+      if (node.attributes && node.attributes.length > 0) {
+        obj["@attributes"] = {};
+        for (const attr of node.attributes) obj["@attributes"][attr.name] = attr.value;
+      }
+      const children = Array.from(node.childNodes).filter(n => n.nodeType === 1 || (n.nodeType === 3 && n.nodeValue.trim()));
+      if (children.length === 1 && children[0].nodeType === 3) {
+        const text = children[0].nodeValue.trim();
+        return Object.keys(obj).length ? { ...obj, "#text": text } : text;
+      }
+      for (const ch of children) {
+        if (ch.nodeType !== 1) continue;
+        const val = xmlNodeToObj(ch);
+        if (obj[ch.nodeName] !== undefined) {
+          if (!Array.isArray(obj[ch.nodeName])) obj[ch.nodeName] = [obj[ch.nodeName]];
+          obj[ch.nodeName].push(val);
+        } else {
+          obj[ch.nodeName] = val;
+        }
+      }
+      return obj;
+    }
+
+    function objToXml(obj, rootName = "Root") {
+      if (typeof obj !== "object" || obj === null) return `<${rootName}>${String(obj ?? "")}</${rootName}>`;
+      if (Array.isArray(obj)) return obj.map(item => objToXml(item, rootName)).join("\n");
+      let inner = "";
+      for (const [k, v] of Object.entries(obj)) {
+        if (k === "@attributes" || k === "#text") continue;
+        inner += objToXml(v, k);
+      }
+      return `<${rootName}>${inner}</${rootName}>`;
+    }
+
+    function xmlToXsd(xmlStr) {
+      const doc = new DOMParser().parseFromString(xmlStr, "application/xml");
+      if (doc.querySelector("parsererror")) throw new Error("Invalid XML");
+      function buildEl(el, indent = "  ") {
+        const kids = Array.from(el.children);
+        if (kids.length === 0) {
+          return `${indent}<xs:element name="${el.nodeName}" type="xs:string"/>`;
+        }
+        const seen = new Set();
+        const uniqueKids = kids.filter(k => (seen.has(k.nodeName) ? false : seen.add(k.nodeName)));
+        const inner = uniqueKids.map(k => buildEl(k, indent + "      ")).join("\n");
+        return `${indent}<xs:element name="${el.nodeName}">\n${indent}  <xs:complexType>\n${indent}    <xs:sequence>\n${inner}\n${indent}    </xs:sequence>\n${indent}  </xs:complexType>\n${indent}</xs:element>`;
+      }
+      return `<?xml version="1.0" encoding="UTF-8"?>\n<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">\n${buildEl(doc.documentElement)}\n</xs:schema>`;
+    }
+
+    document.getElementById("runToolBtn").addEventListener("click", () => {
+      const mode = toolSel.value;
+      const val = toolIn.value.trim();
+      try {
+        if (mode === "xml2json") {
+          const doc = new DOMParser().parseFromString(val, "application/xml");
+          if (doc.querySelector("parsererror")) throw new Error("Invalid XML");
+          const out = { [doc.documentElement.nodeName]: xmlNodeToObj(doc.documentElement) };
+          toolOut.value = JSON.stringify(out, null, 2);
+        } else if (mode === "json2xml") {
+          const parsed = JSON.parse(val);
+          const keys = Object.keys(parsed);
+          const root = keys.length === 1 ? keys[0] : "Root";
+          toolOut.value = `<?xml version="1.0" encoding="UTF-8"?>\n` + objToXml(keys.length === 1 ? parsed[root] : parsed, root);
+        } else if (mode === "xml2xsd") {
+          toolOut.value = xmlToXsd(val);
+        } else if (mode === "b64decode") {
+          if (val.split(".").length === 3) {
+            const [h, p] = val.split(".");
+            toolOut.value = "Header:\n" + JSON.stringify(JSON.parse(atob(h.replace(/-/g, "+").replace(/_/g, "/"))), null, 2) +
+              "\n\nPayload:\n" + JSON.stringify(JSON.parse(atob(p.replace(/-/g, "+").replace(/_/g, "/"))), null, 2);
+          } else {
+            toolOut.value = atob(val);
+          }
+        }
+      } catch (e) {
+        toolOut.value = "Error: " + e.message;
+      }
+    });
+
+    document.getElementById("sampleToolBtn").addEventListener("click", () => {
+      const mode = toolSel.value;
+      if (mode === "json2xml") {
+        toolIn.value = JSON.stringify({ Order: { OrderID: "45000123", Customer: "ACME", Amount: "1250.00" } }, null, 2);
+      } else if (mode === "b64decode") {
+        toolIn.value = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzYXAtY3BpLWRldiIsInJvbGUiOiJJbnRlZ3JhdGlvbkRldmVsb3BlciJ9.sig";
+      } else {
+        toolIn.value = `<Order>\n  <OrderID>45000123</OrderID>\n  <Customer>ACME Corp</Customer>\n  <Item>\n    <Material>MAT-100</Material>\n    <Qty>10</Qty>\n  </Item>\n</Order>`;
+      }
+    });
+
+    document.getElementById("copyOutputBtn").addEventListener("click", () => {
+      navigator.clipboard?.writeText(toolOut.value);
+    });
+
+    renderAll();
+    syncUpdates(false);
+  </script>
+</body>
+</html>
