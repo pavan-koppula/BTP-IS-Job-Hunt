@@ -471,10 +471,11 @@ const __mk = (id) => {{
  "barStrong","barSuitable","matchSummaryPct","visibleSummary","tableHead","jobBody","searchBox",
  "cityChips","cityFilterSummary","toast","detailBackdrop","drawerMatch","drawerRole","drawerCompany",
  "drawerDetails","drawerSkills","drawerStatus","drawerNotes","drawerApplyBtn"].forEach(__mk);
-globalThis.localStorage = {{ getItem: () => null, setItem() {{}}, removeItem() {{}} }};
-globalThis.document = {{ documentElement: __mk("html"), getElementById: (id) => __els.get(id) || null,
-  querySelectorAll: () => [], createElement: () => __mk("tr"), addEventListener() {{}} }};
-globalThis.navigator = {{ clipboard: {{ writeText: async () => {{}} }} }};
+const __def = (k, v) => Object.defineProperty(globalThis, k, {{ value: v, configurable: true, writable: true }});
+__def("localStorage", {{ getItem: () => null, setItem() {{}}, removeItem() {{}} }});
+__def("document", {{ documentElement: __mk("html"), getElementById: (id) => __els.get(id) || null,
+  querySelectorAll: () => [], createElement: () => __mk("tr"), addEventListener() {{}} }});
+__def("navigator", {{ clipboard: {{ writeText: async () => {{}} }} }});
 {script_m.group(1)}
 const cases = {json.dumps([c[0] for c in cases])};
 console.log(JSON.stringify(cases.map(t => ({{
@@ -488,7 +489,8 @@ console.log(JSON.stringify(cases.map(t => ({{
                 probe_path = Path(tmpf.name)
             try:
                 cmd = [js_runner, "run", str(probe_path)] if Path(js_runner).stem.lower() == "deno" else [js_runner, str(probe_path)]
-                proc = subprocess.run(cmd, capture_output=True, text=True, check=True)
+                proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                self.assertEqual(proc.returncode, 0, msg=f"JS runner failed: {proc.stderr}")
                 js_results = json.loads(proc.stdout.strip().splitlines()[-1])
                 for item, (text, exp_5plus, exp_highlight) in zip(js_results, cases):
                     self.assertEqual(item["has5Plus"], exp_5plus, msg=f"JS has5PlusYears mismatch for {text}")
