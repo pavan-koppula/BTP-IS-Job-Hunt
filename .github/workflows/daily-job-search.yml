@@ -56,6 +56,7 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html _site/index.html
+          [ -f job_dashboard.html ] && cp job_dashboard.html _site/job_dashboard.html || true
           [ -f btp_integration_suite_hub.html ] && cp btp_integration_suite_hub.html _site/btp_integration_suite_hub.html || true
           [ -f sap_updates.json ] && cp sap_updates.json _site/sap_updates.json || true
       - name: Upload GitHub Pages artifact
